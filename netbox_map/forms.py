@@ -131,13 +131,13 @@ class MapMarkerForm(GenericObjectFormMixin, forms.ModelForm):
     fieldsets = (
         FieldSet('map', name=_('Map')),
         FieldSet('object', name=_('Object'), html_id='marker-object'),
-        FieldSet('label', 'icon', 'color', name=_('Look')),
+        FieldSet('label', 'description', 'icon', 'color', name=_('Look')),
         FieldSet('x', 'y', name=_('Position (empty: place it on the map later)')),
     )
 
     class Meta:
         model = MapMarker
-        fields = ('map', 'label', 'icon', 'color', 'x', 'y')
+        fields = ('map', 'label', 'description', 'icon', 'color', 'x', 'y')
 
 
 class RouteChoiceField(GenericObjectChoiceField):
@@ -185,13 +185,13 @@ class MapShapeForm(GenericObjectFormMixin, forms.ModelForm):
     )
 
     fieldsets = (
-        FieldSet('label', 'color', 'level', 'curved', 'link', 'radius', name=_('Shape')),
+        FieldSet('label', 'description', 'color', 'level', 'curved', 'link', 'radius', name=_('Shape')),
         FieldSet('object', name=_('Route'), html_id='shape-object'),
     )
 
     class Meta:
         model = MapShape
-        fields = ('label', 'color', 'level', 'link', 'radius')
+        fields = ('label', 'description', 'color', 'level', 'link', 'radius')
         help_texts = {
             'radius': _('Meters on a world map, pixels on an image-only map.'),
         }

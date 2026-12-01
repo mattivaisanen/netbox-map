@@ -106,11 +106,22 @@ def _describe(item):
     return f'{device} {item}' if device is not None else str(item)
 
 
-def card_context(obj, object_type, user):
-    """What the card template needs for `obj`, a marker's object or a line's route."""
+def card_context(obj, object_type, user, description=''):
+    """
+    What the card template needs for `obj`, a marker's object or a line's
+    route. `description` is shown under the name (see viewer.describe()); a
+    description row saying the same is left out, so it isn't shown twice.
+    """
     type_label = f'{object_type.app_label}.{object_type.model}'
-    rows = [row for row in (field_row(obj, path) for path in hover_fields(type_label)) if row is not None]
-    context = {'name': str(obj), 'url': obj.get_absolute_url(), 'type': str(object_type.name).title(), 'rows': rows}
+    rows = []
+    for path in hover_fields(type_label):
+        row = field_row(obj, path)
+        if row is not None and not (path == 'description' and row['text'] == description):
+            rows.append(row)
+    context = {
+        'name': str(obj), 'url': obj.get_absolute_url(), 'type': str(object_type.name).title(), 'rows': rows,
+        'description': description,
+    }
     if type_label == 'dcim.rack':
         # Racks: the elevation beside the details, and the devices in the rack.
         if get_plugin_config(PLUGIN, 'rack_elevation'):

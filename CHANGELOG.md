@@ -12,6 +12,15 @@ New:
   - The map sidebar and popups show the label followed by both ends.
   - A cable route's hover card has both ends as its title, the label
     under it.
+- Lines, cables and areas snap straight across or up and down while you
+  draw them or move their points, when they are nearly so. A guide shows
+  what the point lines up with. Hold Shift to always snap, Alt to never.
+- Cables and lines that share part of their way, or run so close they
+  would cover each other, are drawn side by side there instead of on top
+  of each other.
+- Markers and shapes have a description, shown when the mouse rests on
+  them. A device marker or cable route without one shows the device's or
+  cable's own description.
 - Device health dots: a small green, orange or red dot on device markers,
   from how old a value on the device is (a number such as minutes since
   last contact, or a date and time). Pick the field, unit, limits and

@@ -50,7 +50,7 @@ class MapOverlayFilterSet(MapPartFilterSet):
 
 class MapMarkerFilterSet(MapPartFilterSet):
     object_type = ContentTypeFilter()
-    search_fields = ('label',)
+    search_fields = ('label', 'description')
 
     class Meta:
         model = MapMarker
@@ -59,7 +59,7 @@ class MapMarkerFilterSet(MapPartFilterSet):
 
 class MapShapeFilterSet(MapPartFilterSet):
     kind = django_filters.MultipleChoiceFilter(choices=ShapeKindChoices)
-    search_fields = ('label',)
+    search_fields = ('label', 'description')
 
     class Meta:
         model = MapShape

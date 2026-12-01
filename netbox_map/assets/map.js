@@ -120,7 +120,8 @@
       icon: markerIcon(marker, highlighted),
       draggable: edit && data.can.change_marker,
       zIndexOffset: highlighted ? 1000 : 0,
-      title: marker.label,
+      // The browser's own tooltip, for markers without a card (see below).
+      title: marker.object || marker.description ? '' : marker.label,
     }).addTo(state.map);
     layer.nbmLabel = marker.label;
     layer.nbmData = marker;
@@ -134,8 +135,15 @@
     layer.on('dragend', function () {
       api('PATCH', data.api.markers + marker.id + '/', fromLatLng(layer.getLatLng())).catch(failed);
     });
+    // Objects show their card (with the description), labels their
+    // description, if they have one.
     var url = marker.object && cardUrl(state, 'marker', marker.id);
-    if (url) { hoverCard(state, layer, function () { return { key: url, url: url }; }); }
+    if (url) {
+      hoverCard(state, layer, function () { return { key: url, url: url }; });
+    } else if (marker.description) {
+      var html = listCard(marker.label, null, marker.description);
+      hoverCard(state, layer, function () { return { key: 'own', html: html }; });
+    }
     state.markers[marker.id] = layer;
     state.bounds.extend(layer.getLatLng());
     if (state.ready) { addLabel(state, layer); }
@@ -1075,9 +1083,273 @@
     return span.leader ? { color: '#5f6b7a', weight: 11, className: 'nbm-bundle', offset: 0 } : null;
   }
 
-  // Draws (again) what is seen of one line.
-  function drawLine(state, entry) {
-    entry.path = linePath(state, entry);
+  //
+  // Corridors: lines that run close together for part of their way, without
+  // sharing the same two anchors, are moved apart there so they run side by
+  // side, like lanes. Worked out in screen pixels at the current zoom (lines
+  // that are apart when zoomed in can be on top of each other when zoomed
+  // out) for what is in view and around it, so again after the map moves.
+  //
+  // Each span (or each group of lines between the same two anchors, taken
+  // as one "track" as wide as its lanes) is cut where other tracks start
+  // and stop running alongside it. Along each piece the tracks there are
+  // ordered across the way, the lowest track first on ties, and spread out
+  // LANE px apart around where they are now. Where a line changes lane it
+  // moves over in a short slant. Past BUNDLE_AT lanes nothing is moved.
+  //
+
+  // Lines closer than this (pixels) and nearly parallel run side by side.
+  var CORRIDOR_PIXELS = LANE;
+  // Nearly parallel: the sine of the angle between them is below this (about 11 degrees).
+  var CORRIDOR_SINE = 0.2;
+  // Shorter shared stretches than this (pixels) are left alone.
+  var CORRIDOR_MIN = 6;
+  // Size of the grid cells used to find segments near each other (pixels).
+  var CORRIDOR_CELL = 64;
+
+  function assignCorridors(state) {
+    var map = state.map;
+    var zoom = map.getZoom();
+    var tracks = [];
+    eachLine(state, function (entry) {
+      (entry.spans || []).forEach(function (span) {
+        span.shifted = null;
+        // A group of lines between the same anchors is one track, led by its first line.
+        if (span.group && !span.leader) { return; }
+        tracks.push({
+          entry: entry, span: span, latlngs: spanPath(entry, span),
+          members: span.group ? state.groups[span.group] : [{ entry: entry, span: span }],
+          width: span.bundled ? 2 : (span.group ? state.groups[span.group].length : 1),
+        });
+      });
+    });
+    // No view yet: nothing to measure.
+    if (typeof zoom !== 'number' || isNaN(zoom)) { return; }
+
+    // Every segment of every track, filed under the grid cells it passes
+    // through on screen and a screen around it.
+    var grid = {};
+    var view = map.getPixelBounds();
+    var pad = view.getSize();
+    view = L.bounds(view.min.subtract(pad), view.max.add(pad));
+    tracks.forEach(function (track, ti) {
+      track.points = track.latlngs.map(function (ll) { return map.project(ll, zoom); });
+      track.segments = [];
+      for (var i = 0; i < track.points.length - 1; i++) {
+        var a = track.points[i];
+        var b = track.points[i + 1];
+        var length = a.distanceTo(b);
+        var segment = length < 1 ? null : {
+          track: ti, a: a, b: b, length: length, ux: (b.x - a.x) / length, uy: (b.y - a.y) / length, cuts: [0, 1], near: [],
+        };
+        track.segments.push(segment);
+        if (segment) {
+          segment.cells = cellsOf(segment, view);
+          segment.cells.forEach(function (cell) { (grid[cell] = grid[cell] || []).push(segment); });
+        }
+      }
+    });
+
+    // Which other tracks run alongside each segment, and over which part of it.
+    tracks.forEach(function (track) {
+      track.segments.forEach(function (s) {
+        if (!s) { return; }
+        s.cells.forEach(function (cell) {
+          grid[cell].forEach(function (u) {
+            // Each pair once, though they share many cells.
+            if (u.track === s.track || u.seenBy === s) { return; }
+            u.seenBy = s;
+            if (sameLines(track, tracks[u.track])) { return; }
+            var near = alongside(s, u);
+            if (near) {
+              s.near.push(near);
+              s.cuts.push(near.from, near.to);
+            }
+          });
+        });
+      });
+    });
+
+    // Each track's path, moved over where it shares the way.
+    tracks.forEach(function (track, ti) {
+      var moved = false;
+      var points = [];
+      var offsets = [];
+      track.segments.forEach(function (s) {
+        if (!s) { return; }
+        var cuts = s.cuts.sort(function (x, y) { return x - y; }).filter(function (c, k, all) { return k === 0 || c !== all[k - 1]; });
+        for (var k = 0; k < cuts.length - 1; k++) {
+          var offset = pieceOffset(tracks, ti, s, (cuts[k] + cuts[k + 1]) / 2);
+          if (offset) { moved = true; }
+          // Inside a segment, a new point only where the offset changes.
+          if (k === 0 || offset !== offsets[offsets.length - 1]) {
+            points.push(along(s.a, s.b, cuts[k]));
+            offsets.push(offset);
+          }
+        }
+      });
+      if (!moved) { return; }
+      points.push(track.points[track.points.length - 1]);
+      var shifted = shiftedPoints(points, offsets).map(function (p) { return map.unproject(p, zoom); });
+      // Lines in the track's group take the same path, reversed for lines
+      // drawn the other way (their own lanes are added when drawn).
+      var first = track.latlngs[0];
+      var last = track.latlngs[track.latlngs.length - 1];
+      track.members.forEach(function (member) {
+        var own = member.entry === track.entry ? track.latlngs : spanPath(member.entry, member.span);
+        if (own.length !== track.latlngs.length) { return; }
+        if (own[0].equals(first) && own[own.length - 1].equals(last)) {
+          member.span.shifted = shifted;
+        } else if (own[0].equals(last) && own[own.length - 1].equals(first)) {
+          member.span.shifted = shifted.slice().reverse();
+        }
+      });
+    });
+  }
+
+  // The grid cells within CORRIDOR_PIXELS of the part of a segment inside
+  // `view` (pixel bounds), so segments close enough to run side by side
+  // share a cell. Parts out of view are left out: zoomed in, a long line is
+  // millions of pixels long.
+  function cellsOf(segment, view) {
+    var cells = {};
+    var part = L.LineUtil.clipSegment(segment.a, segment.b, view, false, false);
+    if (!part) { return []; }
+    var steps = Math.ceil(part[0].distanceTo(part[1]) / (CORRIDOR_CELL / 2)) || 1;
+    for (var k = 0; k <= steps; k++) {
+      var p = along(part[0], part[1], k / steps);
+      var x0 = Math.floor((p.x - CORRIDOR_PIXELS) / CORRIDOR_CELL);
+      var x1 = Math.floor((p.x + CORRIDOR_PIXELS) / CORRIDOR_CELL);
+      var y0 = Math.floor((p.y - CORRIDOR_PIXELS) / CORRIDOR_CELL);
+      var y1 = Math.floor((p.y + CORRIDOR_PIXELS) / CORRIDOR_CELL);
+      for (var cx = x0; cx <= x1; cx++) {
+        for (var cy = y0; cy <= y1; cy++) { cells[cx + ',' + cy] = true; }
+      }
+    }
+    return Object.keys(cells);
+  }
+
+  // Whether two tracks hold the same line (a line that doubles back on itself).
+  function sameLines(x, y) {
+    return x.members.some(function (m) { return y.members.some(function (n) { return n.entry === m.entry; }); });
+  }
+
+  // Whether segment u runs alongside segment s: nearly parallel and within
+  // CORRIDOR_PIXELS over the part they share. Returns {track, from, to,
+  // side, same} or null: from and to are where along s (0 to 1) they share
+  // the way, side how far u is to the left of s there (pixels), and same
+  // whether they run the same way.
+  function alongside(s, u) {
+    var cross = s.ux * u.uy - s.uy * u.ux;
+    if (Math.abs(cross) > CORRIDOR_SINE) { return null; }
+    var ta = ((u.a.x - s.a.x) * s.ux + (u.a.y - s.a.y) * s.uy) / s.length;
+    var tb = ((u.b.x - s.a.x) * s.ux + (u.b.y - s.a.y) * s.uy) / s.length;
+    var from = Math.max(0, Math.min(ta, tb));
+    var to = Math.min(1, Math.max(ta, tb));
+    if ((to - from) * s.length < CORRIDOR_MIN) { return null; }
+    // How far u's line is to the left of the point at t along s.
+    function side(t) {
+      var q = along(s.a, s.b, t);
+      var k = (q.x - u.a.x) * u.ux + (q.y - u.a.y) * u.uy;
+      var rx = u.a.x + u.ux * k - q.x;
+      var ry = u.a.y + u.uy * k - q.y;
+      return -s.uy * rx + s.ux * ry;
+    }
+    if (Math.abs(side(from)) > CORRIDOR_PIXELS || Math.abs(side(to)) > CORRIDOR_PIXELS) { return null; }
+    return { track: u.track, from: from, to: to, side: side((from + to) / 2), same: s.ux * u.ux + s.uy * u.uy > 0 };
+  }
+
+  // How far (pixels, to the left) track ti moves at point t of its segment
+  // s, to run beside the tracks alongside it there.
+  function pieceOffset(tracks, ti, s, t) {
+    var here = [{ track: ti, side: 0, same: true }];
+    var taken = {};
+    var width = tracks[ti].width;
+    for (var i = 0; i < s.near.length && width <= BUNDLE_AT; i++) {
+      var near = s.near[i];
+      if (near.from <= t && t <= near.to && !taken[near.track]) {
+        taken[near.track] = true;
+        here.push(near);
+        width += tracks[near.track].width;
+      }
+    }
+    if (here.length < 2 || width > BUNDLE_AT) { return 0; }
+    // Measured across the way of the lowest track there, so that every
+    // track orders them the same.
+    var lowest = here.reduce(function (low, h) { return h.track < low.track ? h : low; });
+    var turn = lowest.same ? 1 : -1;
+    var order = here.map(function (h) { return { track: h.track, across: h.side * turn }; });
+    order.sort(function (x, y) { return (x.across - y.across) || (x.track - y.track); });
+    var middle = order.reduce(function (sum, h) { return sum + h.across; }, 0) / order.length;
+    var used = 0;
+    var mine = 0;
+    order.forEach(function (h) {
+      var w = tracks[h.track].width;
+      if (h.track === ti) { mine = middle + (used + w / 2 - width / 2) * LANE; }
+      used += w;
+    });
+    return Math.round(mine * turn * 10) / 10;
+  }
+
+  // Pixel points moved sideways, each piece (points[i] to points[i + 1])
+  // by its own offsets[i] to its left. Corners are mitred; where the offset
+  // changes on a straight run the line slants over within a few pixels.
+  function shiftedPoints(points, offsets) {
+    var out = [];
+    var n = points.length;
+    function direction(i) {
+      var dx = points[i + 1].x - points[i].x;
+      var dy = points[i + 1].y - points[i].y;
+      var length = Math.hypot(dx, dy) || 1;
+      return { nx: -dy / length, ny: dx / length, ux: dx / length, uy: dy / length, length: length };
+    }
+    function moved(v, dir, d, back) {
+      return L.point(v.x + dir.nx * d + dir.ux * back, v.y + dir.ny * d + dir.uy * back);
+    }
+    for (var i = 0; i < n; i++) {
+      var v = points[i];
+      var before = i > 0 ? direction(i - 1) : null;
+      var after = i < n - 1 ? direction(i) : null;
+      var da = i > 0 ? offsets[i - 1] : 0;
+      var db = i < n - 1 ? offsets[i] : 0;
+      if (!before || !after) {
+        out.push(before ? moved(v, before, da, 0) : moved(v, after, db, 0));
+        continue;
+      }
+      var det = before.nx * after.ny - before.ny * after.nx;
+      if (Math.abs(det) < 0.05) {
+        if (da === db) {
+          out.push(moved(v, before, da, 0));
+        } else {
+          // A short slant from one lane to the other around this point.
+          var slant = Math.min(LANE, before.length / 3, after.length / 3);
+          out.push(moved(v, before, da, -slant));
+          out.push(moved(v, after, db, slant));
+        }
+        continue;
+      }
+      // The corner where both moved pieces meet.
+      var mx = (da * after.ny - db * before.ny) / det;
+      var my = (before.nx * db - after.nx * da) / det;
+      if (Math.hypot(mx, my) > 3 * Math.max(Math.abs(da), Math.abs(db), 1)) {
+        // A very sharp turn: end one piece and start the next instead.
+        out.push(moved(v, before, da, 0));
+        out.push(moved(v, after, db, 0));
+      } else {
+        out.push(L.point(v.x + mx, v.y + my));
+      }
+    }
+    return out;
+  }
+
+  // Draws (again) what is seen of one line. `ready`: its path and corridors
+  // were just worked out (drawAllLines); otherwise its corridors are
+  // dropped, as the line has just changed.
+  function drawLine(state, entry, ready) {
+    if (!ready) {
+      entry.path = linePath(state, entry);
+      (entry.spans || []).forEach(function (span) { span.shifted = null; });
+    }
     var curved = entry.path.latlngs.length !== entry.layer.getLatLngs().length;
     if (curved || entry.layer.nbmPath) {
       entry.layer.nbmPath = curved ? entry.path.latlngs : null;
@@ -1090,7 +1362,7 @@
     (entry.spans || []).forEach(function (span) {
       var style = spanStyle(entry, span);
       if (!style) { return; }
-      linePieces(state, entry, spanPath(entry, span)).forEach(function (piece) {
+      linePieces(state, entry, span.shifted || spanPath(entry, span)).forEach(function (piece) {
         new OffsetLine(piece.latlngs, L.Util.extend({}, style, {
           interactive: false, pane: 'nbmLines', dashArray: piece.under ? dashes(style.weight) : null, lineCap: piece.under ? 'butt' : 'round',
         })).addTo(entry.visual);
@@ -1101,7 +1373,9 @@
 
   function drawAllLines(state) {
     state.covers = {};
-    eachLine(state, function (entry) { drawLine(state, entry); });
+    eachLine(state, function (entry) { entry.path = linePath(state, entry); });
+    assignCorridors(state);
+    eachLine(state, function (entry) { drawLine(state, entry, true); });
     state.covers = null;
   }
 
@@ -1154,10 +1428,15 @@
   }
 
   // A card listing lines (cables, bundles, circuits), built here from the
-  // map's own data, so it shows at once. With no `entries`, just the title.
-  function listCard(title, entries) {
+  // map's own data, so it shows at once. With no `entries`, just the title
+  // and the description, if any.
+  function listCard(title, entries, description) {
     var header = '<div class="card mb-0 nbm-card"><div class="card-header py-2"><h5 class="card-title mb-0">' +
       escapeHtml(title) + '</h5></div>';
+    if (description) {
+      header += '<div class="px-3 py-2 small nbm-card-description' + (entries ? ' border-bottom' : '') + '">' +
+        escapeHtml(description) + '</div>';
+    }
     if (!entries) { return header + '</div>'; }
     var rows = entries.map(function (entry) {
       var s = entry.data;
@@ -1173,6 +1452,9 @@
     if (!rows.length) { rows.push('<div class="list-group-item text-secondary px-3 py-1">' + t('No cables yet') + '</div>'); }
     return header + '<div class="list-group list-group-flush nbm-card-list">' + rows.join('') + '</div></div>';
   }
+
+  // What a shape is called on its card when it has no label.
+  var KIND_NAMES = { line: t('Line'), area: t('Area'), circle: t('Circle') };
 
   // Said when a line or area would have fewer points than it needs.
   function tooFewPoints(kind) {
@@ -1214,7 +1496,7 @@
       line.spans.forEach(function (span) { spans.push({ entry: line, span: span }); });
     });
     var title = (entry.data.label || t('Junction')) + ': ' + plural(lines.length, '{count} cable', '{count} cables');
-    return { key: 'junction:' + entry.data.id, html: listCard(title, lines), highlight: spans };
+    return { key: 'junction:' + entry.data.id, html: listCard(title, lines, entry.data.description), highlight: spans };
   }
 
   // Lights up spans ([{entry, span}]) under the mouse, behind the lines.
@@ -1224,7 +1506,7 @@
     spans.forEach(function (member) {
       var style = spanStyle(member.entry, member.span);
       if (!style) { return; }
-      new OffsetLine(spanPath(member.entry, member.span), {
+      new OffsetLine(member.span.shifted || spanPath(member.entry, member.span), {
         offset: style.offset, weight: style.weight + 8, color: '#ffc107', opacity: 0.55,
         interactive: false, pane: 'nbmHalo',
       }).addTo(state.halo);
@@ -1287,6 +1569,60 @@
       if (!best || point.distanceTo(mouse) < best.distanceTo(mouse)) { best = point; }
     });
     return best;
+  }
+
+  // Straight lines: a point being drawn or dragged snaps so the piece to a
+  // neighboring point runs exactly across or up and down the screen, when it
+  // is nearly so already (within ALIGN_PIXELS, or ALIGN_SLOPE on long
+  // pieces). Each direction snaps on its own, to the nearest neighbor, so a
+  // corner can line up with the point before it one way and the point
+  // after it the other way, as in a rectangle. Shift snaps to the nearer
+  // direction from the first neighbor whatever the angle; Alt turns
+  // snapping off. Returns {latlng, guides}: guides are [from, to] latlng
+  // pairs to show what lined up.
+  var ALIGN_PIXELS = 8;
+  var ALIGN_SLOPE = 0.07;   // about 4 degrees
+  function alignPoint(map, latlng, neighbors, original) {
+    var free = { latlng: latlng, guides: [] };
+    if (!neighbors.length || (original && original.altKey)) { return free; }
+    var p = map.latLngToContainerPoint(latlng);
+    var points = neighbors.map(function (n) { return map.latLngToContainerPoint(n); });
+    var x = null;   // the neighbor whose x the point takes (a vertical piece)
+    var y = null;   // the neighbor whose y the point takes (a horizontal piece)
+    if (original && original.shiftKey) {
+      var first = points[0];
+      if (Math.abs(p.x - first.x) < Math.abs(p.y - first.y)) { x = 0; } else { y = 0; }
+    } else {
+      var bestX = Infinity;
+      var bestY = Infinity;
+      points.forEach(function (n, i) {
+        var limit = Math.max(ALIGN_PIXELS, p.distanceTo(n) * ALIGN_SLOPE);
+        var dx = Math.abs(p.x - n.x);
+        var dy = Math.abs(p.y - n.y);
+        if (dx < limit && dx < bestX) { bestX = dx; x = i; }
+        if (dy < limit && dy < bestY) { bestY = dy; y = i; }
+      });
+    }
+    if (x === null && y === null) { return free; }
+    var snapped = L.point(x === null ? p.x : points[x].x, y === null ? p.y : points[y].y);
+    var at = map.containerPointToLatLng(snapped);
+    // On a map that isn't turned, take the neighbor's own coordinate, so
+    // the points line up exactly and not just to the pixel.
+    var exact = L.latLng(y === null ? at.lat : neighbors[y].lat, x === null ? at.lng : neighbors[x].lng);
+    if (map.latLngToContainerPoint(exact).distanceTo(snapped) < 0.5) { at = exact; }
+    var guides = [];
+    if (x !== null) { guides.push([neighbors[x], at]); }
+    if (y !== null) { guides.push([neighbors[y], at]); }
+    return { latlng: at, guides: guides };
+  }
+
+  // Draws the guides of alignPoint() into `group` (a layer group).
+  function showGuides(group, guides) {
+    guides.forEach(function (pair) {
+      L.polyline(pair, {
+        color: '#ff9800', weight: 1.5, dashArray: '3 4', interactive: false, pane: 'nbmJunctions',
+      }).addTo(group);
+    });
   }
 
   // Sets or removes (anchor null) what point `index` of a line with `count`
@@ -1801,20 +2137,21 @@
       }
       state.shapes[shape.id] = entry;
       var tooltip = shape.label || '';
+      // A plain line's, area's or circle's card: its label and description.
+      var ownCard = shape.description || (shape.kind === 'line' && tooltip)
+        ? { key: 'own', html: listCard(tooltip || KIND_NAMES[shape.kind], null, shape.description) } : null;
       if (shape.kind === 'line') {
         // Lines show their cable's card, or the bundle they run in; plain
-        // lines on their own show their label.
-        hoverCard(state, layer, function (event) {
-          var what = lineCard(state, entry, event.latlng);
-          if (!what && tooltip) { what = { key: 'label', html: listCard(tooltip) }; }
-          return what;
-        });
+        // lines on their own show their label and description.
+        hoverCard(state, layer, function (event) { return lineCard(state, entry, event.latlng) || ownCard; });
       } else if (shape.kind === 'junction') {
         hoverCard(state, layer, function () { return junctionCard(state, entry); });
-      } else if (tooltip) {
+      } else {
         // An area's or circle's label is always shown, in its middle (added
-        // once the view is set, like marker names).
-        entry.label = tooltip;
+        // once the view is set, like marker names); its description when
+        // the mouse rests on it.
+        if (tooltip) { entry.label = tooltip; }
+        if (ownCard) { hoverCard(state, layer, function () { return ownCard; }); }
       }
       if (edit && (data.can.change_shape || data.can.delete_shape)) {
         var html = '<strong>' + escapeHtml(shape.label || shape.route_name || shape.kind) + '</strong><br>';
@@ -1834,6 +2171,8 @@
 
     state.linesReady = true;
     relayout(state);
+    // Lines close together in the new view move apart (assignCorridors).
+    map.on('moveend', function () { drawAllLinesSoon(state); });
 
     // Markers. A marker for another map opens it on click; others show a popup.
     data.markers.forEach(function (marker) { addMarker(state, marker, edit); });
@@ -2259,6 +2598,7 @@
       map.getContainer().style.cursor = '';
       L.DomUtil.removeClass(map.getContainer(), 'nbm-tool-on');
       map.doubleClickZoom.enable();
+      map.boxZoom.enable();
       toolbar.querySelectorAll('[data-nbm-finish], [data-nbm-undo]').forEach(function (b) { b.classList.add('d-none'); });
       say('');
     }
@@ -2361,9 +2701,12 @@
         startTool({ draw: kind }, {
           circle: t('Click the center, then a point on the edge.'),
           junction: t('Click where the junction (a manhole, cable well, pole, ...) goes.'),
-        }[kind] || t('Click the points, then Finish (or double-click the last point). Clicks on markers and junctions attach the line to them.'));
+        }[kind] || t('Click the points, then Finish (or double-click the last point). Clicks on markers and junctions attach the line to them.') + ' ' +
+          t('Pieces snap straight across or up and down when nearly so: hold Shift to always snap, Alt to never snap.'));
         drawing = { kind: kind, points: [], anchors: [], preview: null, cursor: null };
         map.doubleClickZoom.disable();
+        // Shift + click lines a point up (alignPoint), not zooms to a box.
+        map.boxZoom.disable();
         if (kind !== 'circle' && kind !== 'junction') {
           toolbar.querySelectorAll('[data-nbm-finish], [data-nbm-undo]').forEach(function (b) { b.classList.remove('d-none'); });
         }
@@ -2459,6 +2802,8 @@
       } else if (points.length > 1) {
         (drawing.kind === 'area' && points.length > 2 ? L.polygon(points, style) : L.polyline(points, style)).addTo(preview);
       }
+      // Lines showing what the next point lines up with.
+      if (drawing.cursor) { showGuides(preview, drawing.cursor.guides || []); }
       // A ring where the next point snaps to a marker or an outline.
       if (drawing.cursor && drawing.cursor.anchor) {
         L.circleMarker(drawing.cursor.latlng, { radius: 9, color: '#2196f3', weight: 3, fill: false, interactive: false, pane: 'nbmJunctions' }).addTo(preview);
@@ -2474,11 +2819,20 @@
     // Where a click goes while drawing a line or cable: onto a marker or
     // junction near the mouse, or onto the outline of an area or circle,
     // which then holds that point of the line ("anchor", see snapTarget).
-    // Anywhere else, just where it is.
+    // Anywhere else, lined up across or up and down with the point before
+    // (and, for an area, the first point) when nearly so (alignPoint), or
+    // just where it is.
     function snapped(event) {
-      var free = { latlng: event.latlng, anchor: null };
-      if (!drawing || (drawing.kind !== 'line' && drawing.kind !== 'cable')) { return free; }
-      return snapTarget(state, event.containerPoint) || free;
+      var free = { latlng: event.latlng, anchor: null, guides: [] };
+      if (!drawing || drawing.kind === 'circle' || drawing.kind === 'junction') { return free; }
+      var isLine = drawing.kind === 'line' || drawing.kind === 'cable';
+      var target = isLine && snapTarget(state, event.containerPoint);
+      if (target) { return L.Util.extend(target, { guides: [] }); }
+      var points = drawing.points;
+      var neighbors = points.length ? [points[points.length - 1]] : [];
+      if (drawing.kind === 'area' && points.length > 1) { neighbors.push(points[0]); }
+      var aligned = alignPoint(map, event.latlng, neighbors, event.originalEvent);
+      return { latlng: aligned.latlng, anchor: null, guides: aligned.guides };
     }
 
     map.on('mousemove', function (event) {
@@ -2545,25 +2899,33 @@
     var layer = shape.layer;
     var kind = shape.data.kind;
 
+    // Lines showing what a dragged point lines up with (alignPoint).
+    var guides = L.layerGroup().addTo(map);
     function clear() {
       handles.forEach(function (h) { map.removeLayer(h); });
       handles = [];
+      guides.clearLayers();
     }
     function stop() {
       clear();
+      map.removeLayer(guides);
       state.reshaping = null;
       map.off('click', stop);
       say('');
     }
     state.reshaping = stop;
     map.on('click', stop);
-    say({
+    var help = {
       circle: t('Drag the middle to move the circle, the edge handle to resize it. Click the map when done.'),
       junction: t('Drag the junction to move it; lines through it follow. Click the map when done.'),
       line: t('Drag points to move them (an end onto another marker or junction to connect it there), a small midpoint ' +
         'to add a sharp turn, hold Ctrl while dragging to curve the whole line, right-click a point to remove it. ' +
         'Click the map when done.'),
-    }[kind] || t('Drag points to move them, a small midpoint to add one, right-click a point to remove it. Click the map when done.'));
+    }[kind] || t('Drag points to move them, a small midpoint to add one, right-click a point to remove it. Click the map when done.');
+    if (kind === 'line' || kind === 'area') {
+      help += ' ' + t('Pieces snap straight across or up and down when nearly so: hold Shift to always snap, Alt to never snap.');
+    }
+    say(help);
 
     function handle(latlng, small) {
       // Above markers, so a line's end on a device can still be picked up.
@@ -2645,18 +3007,34 @@
       ends = shape.data.ends;
     }
 
+    // Lines a dragged handle up with its neighbors (alignPoint): moves the
+    // handle there and returns where it is.
+    function aligned(h, neighbors, event) {
+      var result = alignPoint(map, h.getLatLng(), neighbors, event && event.originalEvent);
+      guides.clearLayers();
+      showGuides(guides, result.guides);
+      if (result.guides.length) { h.setLatLng(result.latlng); }
+      return result.latlng;
+    }
+
     function build() {
       clear();
       var points = latlngs().slice();
+      var count = points.length;
       points.forEach(function (point, i) {
         var h = handle(point);
+        // The points before and after this one (an area's wrap around).
+        var neighbors = [];
+        if (i > 0 || closed) { neighbors.push(points[(i - 1 + count) % count]); }
+        if (i < count - 1 || closed) { neighbors.push(points[(i + 1) % count]); }
         h.on('drag', function (event) {
           var now = latlngs().slice();
-          now[i] = h.getLatLng();
+          now[i] = aligned(h, neighbors, event);
           curveAll(event);
           apply(now);
         });
         h.on('dragend', function () {
+          guides.clearLayers();
           if (ends) {
             // A line's point attaches to what it is dropped on, or comes loose.
             var now = latlngs().slice();
@@ -2702,11 +3080,11 @@
           });
           mid.on('drag', function (event) {
             var now = points.slice();
-            now.splice(i + 1, 0, mid.getLatLng());
+            now.splice(i + 1, 0, aligned(mid, [a, b], event));
             curveAll(event);
             apply(now);
           });
-          mid.on('dragend', function () { savePoints(); build(); });
+          mid.on('dragend', function () { guides.clearLayers(); savePoints(); build(); });
         })(i);
       }
     }
