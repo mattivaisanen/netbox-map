@@ -9,7 +9,7 @@ from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from dcim.models import Cable, CableBundle, Device, FrontPort, Interface, Rack
+from dcim.models import Cable, CableBundle, Device, FrontPort, Interface, Rack, RearPort
 from netbox.plugins import get_plugin_config
 
 from ..models import Map, MapMarker, MapOverlay, MapShape
@@ -85,6 +85,21 @@ class APITests(TestCase):
         # Port names are searched too, and every cable shows its ends.
         self.assertEqual(len(self.client.get(url, {'q': 'Gi1/0/1'}).json()['results']), 1)
         self.assertEqual(len(self.client.get(url, {'q': '24'}).json()['results']), 2)
+
+        # The "ends" filter: only cables with an end of that type.
+        rear = RearPort.objects.create(device=Device.objects.get(name='pp-north'), name='R1', type='8p8c')
+        uplink = Interface.objects.create(device=switch, name='Te1/1/1', type='10gbase-x-sfpp')
+        Cable(label='24', a_terminations=[uplink], b_terminations=[rear]).save()
+
+        def count(**params):
+            return len(self.client.get(url, params).json()['results'])
+
+        self.assertEqual(count(q='24'), 3)
+        self.assertEqual(count(q='24', end='rearport'), 1)
+        self.assertEqual(count(q='24', end='frontport'), 2)
+        self.assertEqual(count(end='console'), 0)
+        # An unknown type is ignored rather than an error.
+        self.assertEqual(count(q='24', end='nonsense'), 3)
 
 
 class ScriptTextTests(TestCase):

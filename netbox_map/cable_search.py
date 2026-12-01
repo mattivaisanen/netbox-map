@@ -12,6 +12,7 @@ rack, location or site. "sw01 24" finds cable 24 on sw01.
 from django.contrib.contenttypes.models import ContentType
 from django.db.models import Prefetch, Q, prefetch_related_objects
 from django.utils.translation import gettext as _
+from django.utils.translation import gettext_lazy
 
 from circuits.models import CircuitTermination
 from dcim.models import (
@@ -28,6 +29,17 @@ from dcim.models import (
 
 # Cable ends with a name of their own, matched by that name.
 NAMED_ENDS = (Interface, FrontPort, RearPort, ConsolePort, ConsoleServerPort, PowerPort, PowerOutlet, PowerFeed)
+
+# The picker's "ends" filter: a cable is listed when at least one of its
+# ends is of one of these types. Key: (label, models).
+END_FILTERS = {
+    'interface': (gettext_lazy('Interfaces'), (Interface,)),
+    'frontport': (gettext_lazy('Front ports'), (FrontPort,)),
+    'rearport': (gettext_lazy('Rear ports'), (RearPort,)),
+    'console': (gettext_lazy('Console ports'), (ConsolePort, ConsoleServerPort)),
+    'power': (gettext_lazy('Power ports, outlets and feeds'), (PowerPort, PowerOutlet, PowerFeed)),
+    'circuit': (gettext_lazy('Circuits'), (CircuitTermination,)),
+}
 
 # Words of a query used at most: each one adds a subquery.
 MAX_WORDS = 5
@@ -67,8 +79,22 @@ def _ends_prefetch():
     )
 
 
-def search(queryset, query):
-    """The cables in `queryset` matching every word of `query`."""
+def end_filters():
+    """The "ends" filter's choices for the picker: [{'value', 'label'}]."""
+    return [{'value': key, 'label': str(label)} for key, (label, _models) in END_FILTERS.items()]
+
+
+def search(queryset, query, end=''):
+    """
+    The cables in `queryset` matching every word of `query`. `end` (a key of
+    END_FILTERS; unknown keys are ignored) keeps only cables with at least
+    one end of that type.
+    """
+    if end in END_FILTERS:
+        types = [ContentType.objects.get_for_model(model) for model in END_FILTERS[end][1]]
+        queryset = queryset.filter(
+            pk__in=CableTermination.objects.filter(termination_type__in=types).values('cable_id'),
+        )
     for word in query.split()[:MAX_WORDS]:
         queryset = queryset.filter(
             Q(label__icontains=word) | Q(description__icontains=word) | Q(pk__in=_end_matches(word))

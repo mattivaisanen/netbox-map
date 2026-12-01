@@ -236,6 +236,9 @@ def _search_sources(map_, user):
         if scope_filter and kind in SCOPED_SEARCHES:
             url += f'?{scope_filter}'
         sources[kind] = {'type': object_type, 'url': url}
+    if 'cable' in sources:
+        # The cable search can be narrowed to cables with a given type of end.
+        sources['cable']['filters'] = cable_search.end_filters()
     return sources
 
 

@@ -3123,20 +3123,38 @@
   // Right-click menu: add a device, rack, map link or text label at that spot
   //
 
+  // The filter last chosen in each search list (by source URL), for this page.
+  var searchFilters = {};
+
   // A search box over one of data.search's sources (NetBox's REST API),
   // listing matches. Objects for which taken('app.model:id') is true are
   // shown but can't be picked; pick(object, type) gets the chosen one.
   // An object's `detail`, when the source gives one (the cable search
   // does: cable name and where its ends are), shows as a second line.
+  // A source with `filters` (the cable search: type of end) gets a select
+  // under the search box; the choice is kept for the next search.
   function searchList(box, source, what, taken, pick) {
     box.innerHTML = '<input type="search" class="form-control form-control-sm" placeholder="' + escapeHtml(what) + '">' +
+      (source.filters ? '<select class="form-select form-select-sm mt-1 nbm-filter"></select>' : '') +
       '<div class="nbm-results list-group list-group-flush mt-1"></div>';
     var input = box.querySelector('input');
+    var filter = box.querySelector('.nbm-filter');
     var results = box.querySelector('.nbm-results');
     var timer = null;
+    if (filter) {
+      [{ value: '', label: t('Any type of end') }].concat(source.filters).forEach(function (choice) {
+        var option = document.createElement('option');
+        option.value = choice.value;
+        option.textContent = choice.label;
+        filter.appendChild(option);
+      });
+      filter.value = searchFilters[source.url] || '';
+      filter.addEventListener('change', function () { searchFilters[source.url] = filter.value; load(); });
+    }
 
     function load() {
       var url = source.url + (source.url.indexOf('?') < 0 ? '?' : '&') + 'limit=12&brief=1&q=' + encodeURIComponent(input.value);
+      if (filter && filter.value) { url += '&end=' + encodeURIComponent(filter.value); }
       api('GET', url).then(function (json) {
         results.innerHTML = '';
         json.results.forEach(function (obj) {
