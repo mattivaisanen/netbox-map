@@ -1140,7 +1140,7 @@
         var b = track.points[i + 1];
         var length = a.distanceTo(b);
         var segment = length < 1 ? null : {
-          track: ti, a: a, b: b, length: length, ux: (b.x - a.x) / length, uy: (b.y - a.y) / length, cuts: [0, 1], near: [],
+          track: ti, index: i, a: a, b: b, length: length, ux: (b.x - a.x) / length, uy: (b.y - a.y) / length, cuts: [0, 1], near: [],
         };
         track.segments.push(segment);
         if (segment) {
@@ -1256,13 +1256,20 @@
       return -s.uy * rx + s.ux * ry;
     }
     if (Math.abs(side(from)) > CORRIDOR_PIXELS || Math.abs(side(to)) > CORRIDOR_PIXELS) { return null; }
-    return { track: u.track, from: from, to: to, side: side((from + to) / 2), same: s.ux * u.ux + s.uy * u.uy > 0 };
+    return {
+      track: u.track, index: u.index, from: from, to: to, side: side((from + to) / 2), same: s.ux * u.ux + s.uy * u.uy > 0,
+    };
   }
 
   // How far (pixels, to the left) track ti moves at point t of its segment
   // s, to run beside the tracks alongside it there.
+  //
+  // The order across the way is chosen so lines don't cross where they part:
+  // a line that comes from or goes off to the left of the shared way takes
+  // a lane on the left (exitSide). Lines with no side to prefer keep the
+  // order they are drawn in, and then go by track number.
   function pieceOffset(tracks, ti, s, t) {
-    var here = [{ track: ti, side: 0, same: true }];
+    var here = [{ track: ti, index: s.index, side: 0, same: true }];
     var taken = {};
     var width = tracks[ti].width;
     for (var i = 0; i < s.near.length && width <= BUNDLE_AT; i++) {
@@ -1278,8 +1285,12 @@
     // track orders them the same.
     var lowest = here.reduce(function (low, h) { return h.track < low.track ? h : low; });
     var turn = lowest.same ? 1 : -1;
-    var order = here.map(function (h) { return { track: h.track, across: h.side * turn }; });
-    order.sort(function (x, y) { return (x.across - y.across) || (x.track - y.track); });
+    var q = along(s.a, s.b, t);
+    var way = L.point(s.ux * turn, s.uy * turn);
+    var order = here.map(function (h) {
+      return { track: h.track, across: h.side * turn, prefers: exitSide(tracks[h.track].points, h.index, q, way) };
+    });
+    order.sort(function (x, y) { return (x.prefers - y.prefers) || (x.across - y.across) || (x.track - y.track); });
     var middle = order.reduce(function (sum, h) { return sum + h.across; }, 0) / order.length;
     var used = 0;
     var mine = 0;
@@ -1289,6 +1300,23 @@
       used += w;
     });
     return Math.round(mine * turn * 10) / 10;
+  }
+
+  // Which side of the way (through q, heading `way`, a unit vector) a line
+  // comes from and goes off to, as it leaves the shared way at either end:
+  // the first of its points, from its segment `index` onwards and backwards,
+  // that is clearly off the way. +1 or +2 for the left, -1 or -2 for the
+  // right, 0 for neither (or one each way, where it has to cross anyway).
+  function exitSide(points, index, q, way) {
+    function side(p) {
+      var d = (p.x - q.x) * -way.y + (p.y - q.y) * way.x;
+      return Math.abs(d) > CORRIDOR_PIXELS * 1.5 ? (d > 0 ? 1 : -1) : 0;
+    }
+    var ahead = 0;
+    var behind = 0;
+    for (var k = index + 1; k < points.length && !ahead; k++) { ahead = side(points[k]); }
+    for (var j = index; j >= 0 && !behind; j--) { behind = side(points[j]); }
+    return ahead + behind;
   }
 
   // Pixel points moved sideways, each piece (points[i] to points[i + 1])

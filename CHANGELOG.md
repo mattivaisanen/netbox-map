@@ -9,7 +9,8 @@ New:
   what the point lines up with. Hold Shift to always snap, Alt to never.
 - Cables and lines that share part of their way, or run so close they
   would cover each other, are drawn side by side there instead of on top
-  of each other.
+  of each other. Each takes the lane on the side it comes from or turns
+  off to, so they don't cross where they part.
 - Markers and shapes have a description, shown when the mouse rests on
   them. A device marker or cable route without one shows the device's or
   cable's own description.
