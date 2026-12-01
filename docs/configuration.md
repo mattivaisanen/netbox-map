@@ -90,7 +90,7 @@ choice:
 |---|---|
 | Device | status, role, device type, primary IP, rack, position |
 | Rack | status, role, location, height; plus the elevation and the devices in it |
-| Cable | status, type, both ends, length |
+| Cable | status, type, length; both ends are always the title, the label under it |
 | Circuit | status, provider, type |
 | Anything else | status, description |
 

@@ -15,7 +15,8 @@ The button under them goes back to the start view.
 - Rest the mouse on a marker, or on a cable route, to see a card with the
   object's details. Move the mouse onto the card to click its links. A
   rack's card shows its front elevation next to its details and the
-  devices in it. Which details show is set in the
+  devices in it. A cable's card is titled with both its ends (device and
+  port), its label under them. Which details show is set in the
   [configuration](configuration.md).
 - Click a marker for a link to its object. A diamond marker, or an area
   that opens a map, takes you to that map.
@@ -55,6 +56,7 @@ corner shows or hides it) has:
   areas, lines, circles or images.
 - **Maps:** submaps and the maps this one links to.
 - **Racks**, **Devices** and **Cables and circuits:** what is on the map.
+  Cables show their label followed by both ends.
   Click a name to zoom to it on the map, or the icon next to it to open its
   page. Long lists get a filter box.
 

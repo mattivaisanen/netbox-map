@@ -1,5 +1,6 @@
 """
-The cable search of the map editor's route picker.
+Cables named by what they connect, and the cable search of the map editor's
+route picker and the "Route of" field.
 
 Many cables have short labels such as "1" to "48" (patch panel ports), or
 none at all, so a cable's own name tells cables apart badly. This search
@@ -9,7 +10,7 @@ the cable's label or description, or one of its ends: the device, port,
 rack, location or site. "sw01 24" finds cable 24 on sw01.
 """
 from django.contrib.contenttypes.models import ContentType
-from django.db.models import Prefetch, Q
+from django.db.models import Prefetch, Q, prefetch_related_objects
 from django.utils.translation import gettext as _
 
 from circuits.models import CircuitTermination
@@ -33,6 +34,8 @@ MAX_WORDS = 5
 
 # Between the two ends of a cable in its description.
 ARROW = ' ↔ '
+# Between a cable's label and its ends, or its label and places.
+DOT = ' · '
 
 
 def _end_matches(word):
@@ -54,6 +57,16 @@ def _end_matches(word):
     return CableTermination.objects.filter(match).values('cable_id')
 
 
+def _ends_prefetch():
+    """What describing a cable reads: both ends and their places."""
+    return (
+        Prefetch('terminations', queryset=CableTermination.objects.select_related(
+            '_device', '_rack', '_location', '_site',
+        )),
+        'terminations__termination',
+    )
+
+
 def search(queryset, query):
     """The cables in `queryset` matching every word of `query`."""
     for word in query.split()[:MAX_WORDS]:
@@ -61,12 +74,12 @@ def search(queryset, query):
             Q(label__icontains=word) | Q(description__icontains=word) | Q(pk__in=_end_matches(word))
         )
     # Both ends and their places, in a fixed number of queries.
-    return queryset.prefetch_related(
-        Prefetch('terminations', queryset=CableTermination.objects.select_related(
-            '_device', '_rack', '_location', '_site',
-        )),
-        'terminations__termination',
-    )
+    return queryset.prefetch_related(*_ends_prefetch())
+
+
+def prefetch_ends(cables):
+    """Loads the ends of already fetched `cables` in a fixed number of queries."""
+    prefetch_related_objects(list(cables), *_ends_prefetch())
 
 
 def _end_text(ends):
@@ -98,14 +111,34 @@ def _end_place(ends):
     return None
 
 
+def _sides(cable):
+    """The cable's ends on side A and side B."""
+    sides = {'A': [], 'B': []}
+    for end in cable.terminations.all():
+        sides.setdefault(end.cable_end, []).append(end)
+    return sides
+
+
+def ends(cable):
+    """Both ends of a cable: "sw01 Gi1/0/1 ↔ pp-01 24"."""
+    sides = _sides(cable)
+    return _end_text(sides['A']) + ARROW + _end_text(sides['B'])
+
+
+def name(cable):
+    """
+    A cable's name where cables are listed (map sidebar, popups): its label
+    followed by both ends, "24 · sw01 Gi1/0/1 ↔ pp-01 24".
+    """
+    return f'{cable}{DOT}{ends(cable)}'
+
+
 def describe(cable):
     """
     A cable as the route picker lists it: `display` is both ends, `detail`
     the cable's own name and where the ends are.
     """
-    sides = {'A': [], 'B': []}
-    for end in cable.terminations.all():
-        sides.setdefault(end.cable_end, []).append(end)
+    sides = _sides(cable)
     places = []
     for side in ('A', 'B'):
         place = _end_place(sides[side])
@@ -114,6 +147,6 @@ def describe(cable):
     return {
         'id': cable.pk,
         'display': _end_text(sides['A']) + ARROW + _end_text(sides['B']),
-        'detail': ' · '.join([_('Cable {name}').format(name=cable), *places]),
+        'detail': DOT.join([_('Cable {name}').format(name=cable), *places]),
         'url': cable.get_absolute_url(),
     }

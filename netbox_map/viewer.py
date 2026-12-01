@@ -13,9 +13,10 @@ from django.middleware.csrf import get_token
 from django.urls import reverse
 from django.utils.http import urlencode
 
+from dcim.models import Cable
 from netbox.plugins import get_plugin_config
 
-from . import health
+from . import cable_search, health
 from .choices import BaseLayerChoices
 from .models import MapMarker
 
@@ -148,6 +149,14 @@ def route_object(shape, user, visible=None):
     return obj if _sees(obj, user, visible) else None
 
 
+def route_name(route):
+    """
+    A route's name where routes are listed. Cables get both ends after the
+    label: labels are often only a port number, the same on every panel.
+    """
+    return cable_search.name(route) if isinstance(route, Cable) else str(route)
+
+
 def _shape(shape, user, visible=None):
     route = route_object(shape, user, visible)
     return {
@@ -167,7 +176,7 @@ def _shape(shape, user, visible=None):
         # color for drawing the line when the cable has no color of its own.
         'object': f'{shape.object_type.app_label}.{shape.object_type.model}:{shape.object_id}' if route else None,
         'route_type': str(shape.object_type.name).title() if route else None,
-        'route_name': str(route) if route else None,
+        'route_name': route_name(route) if route else None,
         'route_url': route.get_absolute_url() if route else None,
         'route_color': f'#{route.color}' if getattr(route, 'color', '') else None,
         'status': route.get_status_color() if route is not None and hasattr(route, 'get_status_color') else None,
@@ -251,6 +260,8 @@ def map_data(map_, request, highlight=None):
     visible = visible_objects(
         [m.object for m in markers if m.object_type_id] + [s.object for s in shapes if s.object_type_id], user
     )
+    # The ends of cable routes, named by route_name(), in a fixed number of queries.
+    cable_search.prefetch_ends(s.object for s in shapes if isinstance(s.object, Cable))
     health_config = health.settings() or {}
     markers = [data for data in (_marker(marker, user, visible, health_config) for marker in markers) if data]
     return_url = map_.get_absolute_url()

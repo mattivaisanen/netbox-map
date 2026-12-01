@@ -1,8 +1,10 @@
 from django import forms
 from django.contrib.contenttypes.models import ContentType
+from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 
 from dcim.forms.mixins import ScopedImportForm
+from dcim.models import Cable
 from netbox.forms import NetBoxModelBulkEditForm, NetBoxModelFilterSetForm, NetBoxModelForm, NetBoxModelImportForm
 from utilities.forms import add_blank_choice
 from utilities.forms.fields import (
@@ -18,7 +20,7 @@ from utilities.forms.fields import (
 from utilities.forms.mixins import GenericObjectFormMixin
 from utilities.forms.rendering import FieldSet
 
-from . import images
+from . import cable_search, images
 from .choices import BaseLayerChoices, ShapeKindChoices
 from .models import MAP_SCOPE_TYPES, ROUTE_TYPES, Map, MapMarker, MapOverlay, MapShape, marker_types
 
@@ -138,6 +140,32 @@ class MapMarkerForm(GenericObjectFormMixin, forms.ModelForm):
         fields = ('map', 'label', 'icon', 'color', 'x', 'y')
 
 
+class RouteChoiceField(GenericObjectChoiceField):
+    """
+    The "Route of" field. Cables are listed by both ends (cable_search.py)
+    instead of by label alone, which is often only a port number; bundles
+    and circuits as NetBox lists them.
+    """
+
+    def prepare(self, form, field_name):
+        super().prepare(form, field_name)
+        if self.selected_model is not Cable:
+            return
+        # Search the plugin's cable search, and show its `detail` (label and
+        # places) under each cable, where NetBox shows a description.
+        widget = self.object_field.widget
+        widget.attrs['data-url'] = reverse('plugins-api:netbox_map-api:cable_search')
+        widget.attrs['ts-description-field'] = 'detail'
+        # The chosen cable, shown before any search, is named the same way.
+        self.object_field.label_from_instance = self._cable_label
+        self.object_field.widget.choices = self.object_field.choices
+
+    @staticmethod
+    def _cable_label(cable):
+        cable_search.prefetch_ends([cable])
+        return cable_search.name(cable)
+
+
 class MapShapeForm(GenericObjectFormMixin, forms.ModelForm):
     """
     A shape's label, color and link. Shapes are drawn and reshaped on the map
@@ -145,7 +173,7 @@ class MapShapeForm(GenericObjectFormMixin, forms.ModelForm):
     """
     color = ColorField(label=_('Color'))
     link = DynamicModelChoiceField(queryset=Map.objects.all(), required=False, label=_('Opens map'))
-    object = GenericObjectChoiceField(
+    object = RouteChoiceField(
         label=_('Route of'), content_type_queryset=ContentType.objects.filter(ROUTE_TYPES), required=False,
         selector=True, hx_target_id='shape-object',
         help_text=_('The cable, cable bundle or circuit this line is the route of.'),

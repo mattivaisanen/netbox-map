@@ -308,7 +308,19 @@ the label, description, or an end's device, port, rack, location, site or
 circuit ID. Ends are matched through `CableTermination` and its cached
 `_device`/`_rack`/`_location`/`_site`; port names through a subquery per
 named port model (`NAMED_ENDS`). Results are restricted to cables the
-user may view. A deleted cable leaves its line in place without the relation
+user may view.
+
+The same naming is used wherever cables are listed. `viewer.route_name()`
+gives cable routes "label · ends" for the sidebar and popups, with all
+ends of a map's cables loaded in one batch (`cable_search.prefetch_ends()`).
+`cards.card_context()` makes both ends a cable card's title and the label
+its subtitle. The shape form's **Route of** is `forms.RouteChoiceField`, a
+subclass of NetBox's `GenericObjectChoiceField`: after NetBox's own
+`prepare()` has set up the object selector, it points a cable selector at
+the cable search (`data-url`), shows `detail` under each option
+(`ts-description-field`) and names the chosen cable the same way
+(`label_from_instance`). It relies on `selected_model` and the object
+subfield's widget, so check it when NetBox changes that field. A deleted cable leaves its line in place without the relation
 (`signals.object_deleted`). Lines are drawn in their own color when it
 isn't the default (`DEFAULT_COLOR`), else the cable's color, else with an
 `nbm-route-<status color>` class whose CSS uses NetBox's color variables.
