@@ -10,7 +10,7 @@ the cable's label or description, or one of its ends: the device, port,
 rack, location or site. "sw01 24" finds cable 24 on sw01.
 """
 from django.contrib.contenttypes.models import ContentType
-from django.db.models import Prefetch, Q, prefetch_related_objects
+from django.db.models import Case, IntegerField, Prefetch, Q, Value, When, prefetch_related_objects
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
 
@@ -95,12 +95,37 @@ def search(queryset, query, end=''):
         queryset = queryset.filter(
             pk__in=CableTermination.objects.filter(termination_type__in=types).values('cable_id'),
         )
-    for word in query.split()[:MAX_WORDS]:
+    words = query.split()[:MAX_WORDS]
+    for word in words:
         queryset = queryset.filter(
             Q(label__icontains=word) | Q(description__icontains=word) | Q(pk__in=_end_matches(word))
+            | _id_match(word)
         )
+    if words:
+        # Cables whose label (or #ID) is a word of the query come first,
+        # then labels starting with one, then the rest. Without this, "24"
+        # lists every cable on a port or device with 24 in its name first, and
+        # the cable labelled 24 can fall past the end of the list.
+        exact = Q()
+        starts = Q()
+        for word in words:
+            exact |= Q(label__iexact=word) | _id_match(word)
+            starts |= Q(label__istartswith=word)
+        queryset = queryset.annotate(rank=Case(
+            When(exact, then=Value(0)), When(starts, then=Value(1)), default=Value(2),
+            output_field=IntegerField(),
+        )).order_by('rank', 'pk')
     # Both ends and their places, in a fixed number of queries.
     return queryset.prefetch_related(*_ends_prefetch())
+
+
+def _id_match(word):
+    """
+    A cable by its ID, written "#123" as NetBox names a cable without a label.
+    A plain number is a label: "24" should not also find the cable with ID 24.
+    """
+    number = word[1:]
+    return Q(pk=int(number)) if word.startswith('#') and number.isdigit() and len(number) < 19 else Q(pk__in=[])
 
 
 def prefetch_ends(cables):

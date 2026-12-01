@@ -101,6 +101,29 @@ class APITests(TestCase):
         # An unknown type is ignored rather than an error.
         self.assertEqual(count(q='24', end='nonsense'), 3)
 
+    def test_cable_search_finds_cable_number_first(self):
+        # Many cables to ports named "24", and one cable labelled "24".
+        switch = make_device('sw01')
+        panel = make_device('pp-west')
+        for i in range(15):
+            port = Interface.objects.create(device=switch, name=f'Gi1/0/24{i}', type='1000base-t')
+            front = FrontPort.objects.create(device=panel, name=f'24-{i}', type='8p8c')
+            Cable(label=f'x{i}', a_terminations=[port], b_terminations=[front]).save()
+        port = Interface.objects.create(device=switch, name='Gi2/0/1', type='1000base-t')
+        front = FrontPort.objects.create(device=panel, name='B1', type='8p8c')
+        labelled = Cable(label='24', a_terminations=[port], b_terminations=[front])
+        labelled.save()
+        unlabelled = Cable(a_terminations=[Interface.objects.create(device=switch, name='Gi2/0/2', type='1000base-t')],
+                           b_terminations=[FrontPort.objects.create(device=panel, name='B2', type='8p8c')])
+        unlabelled.save()
+
+        url = reverse('plugins-api:netbox_map-api:cable_search')
+        found = self.client.get(url, {'q': '24', 'limit': 12}).json()['results']
+        self.assertEqual(found[0]['id'], labelled.pk)
+        # A cable without a label is found by "#<ID>", as NetBox names it.
+        found = self.client.get(url, {'q': f'#{unlabelled.pk}'}).json()['results']
+        self.assertEqual([cable['id'] for cable in found], [unlabelled.pk])
+
 
 class ScriptTextTests(TestCase):
     def test_every_script_text_can_be_translated(self):
