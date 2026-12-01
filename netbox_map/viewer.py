@@ -316,6 +316,8 @@ def map_data(map_, request, highlight=None):
             'shapes': reverse('plugins-api:netbox_map-api:mapshape-list'),
             'overlays': reverse('plugins-api:netbox_map-api:mapoverlay-list'),
             'map': reverse('plugins-api:netbox_map-api:map-detail', args=[map_.pk]),
+            # Cables in NetBox between racks and devices on the map (cable_suggestions.py).
+            'cable_suggestions': reverse('plugins-api:netbox_map-api:map-cable-suggestions', args=[map_.pk]),
         },
         'add_marker_url': reverse('plugins:netbox_map:mapmarker_add') + '?' + urlencode(
             {'map': map_.pk, 'return_url': return_url}

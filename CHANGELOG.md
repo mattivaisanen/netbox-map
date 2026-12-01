@@ -18,6 +18,11 @@ New:
   - A cable route drawn from one rack or device marker to another suggests
     the cables already running between those two first, marked
     **Suggested**.
+  - **Suggest cables** in the editor lists the cables NetBox already has
+    between racks and devices on the map that have no line yet, grouped
+    by the two markers they connect. **Add** draws one as a line between
+    the markers, **Add all** every cable of the pair. Cables of one cable
+    bundle are offered as that bundle, one line.
   - The map sidebar and popups show the label followed by both ends.
   - A cable route's hover card has both ends as its title, the label
     under it.

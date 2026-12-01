@@ -27,6 +27,8 @@
   padding: 0 4px; font-size: 11px; font-weight: 600; line-height: 1.4; color: var(--tblr-body-color, #1d273b); }
 .nbm-menu { position: absolute; z-index: 1000; width: 20rem; max-height: 22rem; overflow-y: auto; }
 .nbm-menu .list-group-item:disabled { opacity: .55; }
+/* Cable suggestions (map.js suggestCables): wider and taller than a menu. */
+.nbm-menu.nbm-suggestions { width: 26rem; max-width: calc(100% - 64px); max-height: calc(100% - 20px); }
 /* Long port and device names in search results wrap instead of widening the menu. */
 .nbm-results .list-group-item { overflow-wrap: anywhere; }
 .leaflet-bar a.nbm-fit { font-size: 18px; line-height: 30px; }

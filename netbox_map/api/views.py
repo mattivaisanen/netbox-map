@@ -1,4 +1,5 @@
 """REST API: /api/plugins/map/."""
+from rest_framework.decorators import action
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -7,7 +8,7 @@ from dcim.models import Cable
 from netbox.api.authentication import IsAuthenticatedOrLoginNotRequired
 from netbox.api.viewsets import NetBoxModelViewSet
 
-from .. import cable_search, filtersets
+from .. import cable_search, cable_suggestions, filtersets
 from ..models import Map, MapMarker, MapOverlay, MapShape
 from . import serializers
 
@@ -16,6 +17,14 @@ class MapViewSet(NetBoxModelViewSet):
     queryset = Map.objects.select_related('parent', 'scope_type').prefetch_related('tags')
     serializer_class = serializers.MapSerializer
     filterset_class = filtersets.MapFilterSet
+
+    @action(detail=True, methods=['get'], url_path='cable-suggestions')
+    def cable_suggestions(self, request, pk=None):
+        """
+        Cables in NetBox between racks or devices on this map that have no
+        line on it yet, grouped by the two markers they connect. Read only.
+        """
+        return Response({'results': cable_suggestions.suggestions(self.get_object(), request.user)})
 
 
 class MapOverlayViewSet(NetBoxModelViewSet):

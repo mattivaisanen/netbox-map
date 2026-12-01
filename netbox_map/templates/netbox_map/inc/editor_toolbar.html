@@ -25,6 +25,11 @@
           <i class="mdi mdi-cable-data" aria-hidden="true"></i> {% trans "Cable" %}
         </button>
       {% endif %}
+      {% if map_data.search.cable %}
+        <button type="button" class="btn btn-sm btn-outline-primary" data-nbm-suggest-cables title="{% trans 'List cables NetBox already has between racks and devices on this map, to add as lines' %}">
+          <i class="mdi mdi-lightbulb-on-outline" aria-hidden="true"></i> {% trans "Suggest cables" %}
+        </button>
+      {% endif %}
       <button type="button" class="btn btn-sm btn-outline-secondary d-none" data-nbm-undo title="{% trans 'Remove the last point (Backspace)' %}">
         <i class="mdi mdi-undo" aria-hidden="true"></i> {% trans "Undo" %}
       </button>

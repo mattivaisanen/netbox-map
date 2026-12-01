@@ -2804,6 +2804,11 @@
       button.addEventListener('click', finishDrawing);
     });
 
+    // Cables NetBox has between racks on the map, offered as lines.
+    toolbar.querySelectorAll('[data-nbm-suggest-cables]').forEach(function (button) {
+      button.addEventListener('click', function () { suggestCables(state); });
+    });
+
     // Take back the last point while drawing.
     function undoPoint() {
       if (!drawing || !drawing.points.length) { return; }
@@ -3271,6 +3276,121 @@
       cancelButton.addEventListener('click', function () { close(false); });
     }
     choices();
+  }
+
+  // Cables NetBox already has between racks and devices on the map, with
+  // no line on it yet (the plugin's cable-suggestions API). Lists them by
+  // the two markers they connect; Add draws one cable's line, Add all every
+  // line of the pair. Lines run straight from marker to marker, or along
+  // the path other lines between the same two markers already take. The
+  // page reloads when the list is closed after something was added.
+  function suggestCables(state) {
+    var data = state.data;
+    var map = state.map;
+    if (state.suggestions) { return; }
+    // Beside the zoom buttons, top left.
+    var panel = mapMenu(map, L.point(54, 10));
+    panel.classList.add('nbm-suggestions');
+    state.suggestions = panel;
+    var added = 0;
+
+    function close() {
+      panel.remove();
+      state.suggestions = null;
+      document.removeEventListener('keydown', onKey);
+      if (added) { window.location.reload(); }
+    }
+    function onKey(event) { if (event.key === 'Escape') { close(); } }
+    document.addEventListener('keydown', onKey);
+
+    var head = L.DomUtil.create('div', 'd-flex align-items-center px-2 pt-1', panel);
+    L.DomUtil.create('div', 'small text-secondary flex-grow-1', head).textContent = t('Cables in NetBox between racks and devices on this map');
+    var closeButton = L.DomUtil.create('button', 'btn-close btn-sm', head);
+    closeButton.type = 'button';
+    closeButton.setAttribute('aria-label', t('Close'));
+    closeButton.addEventListener('click', close);
+    var body = L.DomUtil.create('div', 'mt-1', panel);
+    body.innerHTML = '<div class="text-secondary small p-2">' + escapeHtml(t('Looking for cables…')) + '</div>';
+
+    // Saves one route as a line from marker a to marker b.
+    function addRoute(group, route) {
+      var a = state.markers[group.a], b = state.markers[group.b];
+      var line = adoptPaths(state, {
+        points: [a.getLatLng(), b.getLatLng()],
+        ends: { start: { marker: group.a }, end: { marker: group.b } },
+        smooth: [],
+      });
+      return api('POST', data.api.shapes, {
+        map: data.id, kind: 'line', object_type: route.type, object_id: route.id,
+        points: line.points.map(function (p) { return [p.lng, p.lat]; }), ends: line.ends, smooth: line.smooth,
+      }).then(function () { added += 1; });
+    }
+
+    function done(button) {
+      button.disabled = true;
+      button.innerHTML = '<i class="mdi mdi-check"></i> ' + escapeHtml(t('Added'));
+    }
+
+    // One row per route: its name, where it runs, and an Add button.
+    function routeRow(list, group, route) {
+      var row = L.DomUtil.create('div', 'list-group-item d-flex align-items-start gap-2 py-1 px-2', list);
+      var text = L.DomUtil.create('div', 'flex-grow-1', row);
+      var name = L.DomUtil.create('a', '', text);
+      name.href = route.url;
+      name.target = '_blank';
+      name.textContent = route.display;
+      L.DomUtil.create('div', 'small text-secondary', text).textContent = route.detail;
+      var add = L.DomUtil.create('button', 'btn btn-sm btn-outline-primary', row);
+      add.type = 'button';
+      add.textContent = t('Add');
+      add.addEventListener('click', function () {
+        add.disabled = true;
+        addRoute(group, route).then(function () { done(add); }, function (error) { add.disabled = false; failed(error); });
+      });
+      return add;
+    }
+
+    function show(groups) {
+      // Only pairs whose two markers are drawn here (the user may see them).
+      groups = groups.filter(function (g) { return state.markers[g.a] && state.markers[g.b]; });
+      body.innerHTML = '';
+      if (!groups.length) {
+        body.innerHTML = '<div class="text-secondary small p-2">' +
+          escapeHtml(t('No cables to suggest: every cable between racks and devices on this map has a line.')) + '</div>';
+        return;
+      }
+      groups.forEach(function (group) {
+        var section = L.DomUtil.create('div', 'border-top pt-1 mt-1', body);
+        var title = L.DomUtil.create('div', 'd-flex align-items-center gap-2 px-2', section);
+        // The pair's names; a click shows both markers.
+        var pair = L.DomUtil.create('button', 'btn btn-sm btn-ghost-secondary flex-grow-1 text-start fw-bold p-0', title);
+        pair.type = 'button';
+        pair.textContent = anchorName(state, 'm' + group.a) + ' ↔ ' + anchorName(state, 'm' + group.b);
+        L.DomUtil.create('div', 'small text-secondary fw-normal', pair).textContent = plural(group.cables, '{count} cable', '{count} cables');
+        pair.addEventListener('click', function () {
+          map.fitBounds(L.latLngBounds([state.markers[group.a].getLatLng(), state.markers[group.b].getLatLng()]), { padding: [60, 60] });
+        });
+        var list = L.DomUtil.create('div', 'list-group list-group-flush nbm-results', section);
+        var buttons = group.routes.map(function (route) { return routeRow(list, group, route); });
+        if (group.routes.length < 2) { return; }
+        // Add all: one after the other, so the lines share one path.
+        var all = L.DomUtil.create('button', 'btn btn-sm btn-primary', title);
+        all.type = 'button';
+        all.textContent = t('Add all');
+        all.addEventListener('click', function () {
+          all.disabled = true;
+          var chain = Promise.resolve();
+          group.routes.forEach(function (route, i) {
+            if (buttons[i].disabled) { return; }
+            buttons[i].disabled = true;
+            chain = chain.then(function () { return addRoute(group, route); }).then(function () { done(buttons[i]); });
+          });
+          chain.then(function () { done(all); }, function (error) { all.disabled = false; failed(error); });
+        });
+      });
+    }
+
+    api('GET', data.api.cable_suggestions).then(function (json) { show(json.results); }, function (error) { close(); failed(error); });
   }
 
   var MENU_KINDS = [
