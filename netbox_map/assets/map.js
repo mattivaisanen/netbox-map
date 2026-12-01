@@ -1214,14 +1214,22 @@
         var cuts = s.cuts.sort(function (x, y) { return x - y; }).filter(function (c, k, all) { return k === 0 || c !== all[k - 1]; });
         var pieces = [];
         for (var k = 0; k < cuts.length - 1; k++) {
-          pieces.push({ from: cuts[k], offset: pieceOffset(tracks, ti, s, (cuts[k] + cuts[k + 1]) / 2) });
+          var piece = { from: cuts[k], with: [] };
+          piece.offset = pieceOffset(tracks, ti, s, (cuts[k] + cuts[k + 1]) / 2, piece.with);
+          pieces.push(piece);
         }
-        // Where the segment is moved over by one amount only, all of it
-        // is: a line that runs on straight after another leaves it keeps
-        // its lane to its next corner, which takes up the change, instead
-        // of bending back in the middle of a straight run.
-        var amounts = pieces.map(function (p) { return p.offset; }).filter(function (o, k, all) { return o && all.indexOf(o) === k; });
-        if (amounts.length === 1) { pieces = [{ from: 0, offset: amounts[0] }]; }
+        // A line keeps one lane along a straight segment: the one it has
+        // where the most lines run beside it, as long as every other line
+        // beside it on this segment is one of those (they all keep theirs
+        // too, so they stay apart). Lines leaving one by one then don't make
+        // the others shift over and back, and a line running on alone keeps
+        // its lane to its next corner, which takes up the change. Otherwise
+        // each piece has its own lane, with slants in between.
+        var widest = pieces.reduce(function (best, p) { return p.with.length > best.with.length ? p : best; }, pieces[0]);
+        var nested = widest.offset && pieces.every(function (p) {
+          return p.with.every(function (track) { return widest.with.indexOf(track) >= 0; });
+        });
+        if (nested) { pieces = [{ from: 0, offset: widest.offset }]; }
         pieces.forEach(function (piece, k) {
           if (piece.offset) { moved = true; }
           // Inside a segment, a new point only where the offset changes.
@@ -1311,7 +1319,7 @@
   // of two lines, the one that turns off to the left where they part takes
   // the lane on the left (partingSide). Lines with no side to prefer keep
   // the order they are drawn in, then the lower track keeps right.
-  function pieceOffset(tracks, ti, s, t) {
+  function pieceOffset(tracks, ti, s, t, others) {
     var here = [{ track: ti, index: s.index, side: 0, same: true }];
     var taken = {};
     var width = tracks[ti].width;
@@ -1324,6 +1332,8 @@
       }
     }
     if (here.length < 2 || width > BUNDLE_AT) { return 0; }
+    // The tracks beside this one here (for the caller).
+    here.forEach(function (h) { if (h.track !== ti && others) { others.push(h.track); } });
     // Everything is measured across this segment's own way (to its left).
     var order = here.map(function (h) {
       return { track: h.track, index: h.index, same: h.same, across: h.side };

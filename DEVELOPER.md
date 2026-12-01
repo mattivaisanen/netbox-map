@@ -328,10 +328,12 @@ of their width, `LANE` px apart. `shiftedPoints()` turns the per-piece offsets i
 a path with mitred corners and gentle slants (`SLANT`) at lane changes; the result
 goes in `span.shifted` (as latlngs) and is drawn and highlighted instead
 of the span's own path, with the group lanes of `OffsetLine` on top. Past
-`BUNDLE_AT` lanes nothing moves. A segment moved by one amount only is
-moved over its whole length, so a line that runs on straight after
-another leaves keeps its lane to its next corner (where the mitre takes up
-the change) instead of bending back mid-run. Cable routes only share lanes
+`BUNDLE_AT` lanes nothing moves. Along a straight segment a line keeps
+the lane it has where the most lines run beside it, as long as every
+other line beside it on that segment is one of those (all of them keep
+theirs, so they stay apart): lines leaving one by one don't make the rest
+shift over and back, and a line running on alone keeps its lane to its
+next corner (where the mitre takes up the change). Cable routes only share lanes
 with cable routes, and plain lines with plain lines (`track.route`), so a
 road or outline drawn beside a cable doesn't push it aside; moves under a
 pixel are dropped. A line being dragged drops its corridors
