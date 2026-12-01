@@ -14,6 +14,9 @@
   border: 2px solid #fff; box-shadow: 0 0 2px rgba(0, 0, 0, .5); }
 .nbm-pin-highlight { outline: 3px solid var(--tblr-primary, #00d1b2); outline-offset: 2px; animation: nbm-pulse 1.4s ease-in-out infinite; }
 @keyframes nbm-pulse { 50% { outline-offset: 7px; } }
+/* The same glow on a line or area picked in the sidebar: a pulsing band behind it. */
+.nbm-map path.nbm-glow { stroke: var(--tblr-primary, #00d1b2); stroke-opacity: .6; animation: nbm-glow 1.4s ease-in-out infinite; }
+@keyframes nbm-glow { 50% { stroke-opacity: .2; } }
 .nbm-handle { background: #fff; border: 2px solid var(--tblr-primary, #00d1b2); border-radius: 2px; }
 .nbm-handle-move { border-radius: 50%; }
 .nbm-toolbar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }

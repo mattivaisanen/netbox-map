@@ -4,6 +4,10 @@
 
 New:
 
+- Picking a device, rack or cable in the map's side panel makes it glow
+  the same way **Show on map** does, until something else is picked or
+  the map is clicked. The map zooms in less, so what is around it stays
+  in view.
 - Cables are named by what they connect, not only by their label (often
   just a port number, the same on every patch panel):
   - The cable list when drawing a cable route, and the **Route of** field,
