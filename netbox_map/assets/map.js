@@ -756,8 +756,11 @@
   var FOCUS_ZOOM = 17;
   var FOCUS_MARGIN = 0.25;
 
-  // Lanes are this many pixels apart (a cable route's width plus a gap).
-  var LANE = 7;
+  // Lanes are this many pixels apart (a side-by-side cable's width plus a gap).
+  var LANE = 5;
+  // Lines running side by side are drawn this much thinner than alone, so
+  // a bunch of them stays tidy.
+  var SHARED_WIDTH = 0.6;
   // More lines than this between the same two anchors are drawn as one bundle.
   var BUNDLE_AT = 8;
 
@@ -949,6 +952,7 @@
         member.span.lane = (i - (members.length - 1) / 2) * member.span.sign;
         member.span.bundled = members.length > BUNDLE_AT;
         member.span.leader = i === 0;
+        member.span.shared = members.length > 1;
       });
     });
     state.groups = groups;
@@ -1084,7 +1088,10 @@
   // bundled, the bundle's (drawn once, by the bundle's first line).
   function spanStyle(entry, span) {
     if (!span.bundled) {
-      return L.Util.extend(lineStyle(entry.data), { offset: span.lane * LANE });
+      var style = lineStyle(entry.data);
+      var shared = span.shifted || span.shared;
+      if (shared) { style.weight = Math.max(2, Math.round(style.weight * SHARED_WIDTH)); }
+      return L.Util.extend(style, { offset: span.lane * LANE });
     }
     return span.leader ? { color: '#5f6b7a', weight: 11, className: 'nbm-bundle', offset: 0 } : null;
   }
@@ -1099,13 +1106,13 @@
   // Each span (or each group of lines between the same two anchors, taken
   // as one "track" as wide as its lanes) is cut where other tracks start
   // and stop running alongside it. Along each piece the tracks there are
-  // ordered across the way, the lowest track first on ties, and spread out
+  // ordered across the way (pieceOffset) and spread out
   // LANE px apart around where they are now. Where a line changes lane it
   // moves over in a gentle slant. Past BUNDLE_AT lanes nothing is moved.
   //
 
   // Lines closer than this (pixels) and nearly parallel run side by side.
-  var CORRIDOR_PIXELS = LANE;
+  var CORRIDOR_PIXELS = 7;
   // Nearly parallel: the sine of the angle between them is below this (about 11 degrees).
   var CORRIDOR_SINE = 0.2;
   // Shorter shared stretches than this (pixels) are left alone.
@@ -1284,9 +1291,9 @@
   // s, to run beside the tracks alongside it there.
   //
   // The order across the way is chosen so lines don't cross where they part:
-  // a line that comes from or goes off to the left of the shared way takes
-  // a lane on the left (exitSide). Lines with no side to prefer keep the
-  // order they are drawn in, and then go by track number.
+  // of two lines, the one that turns off to the left where they part takes
+  // the lane on the left (partingSide). Lines with no side to prefer keep
+  // the order they are drawn in, then the lower track keeps right.
   function pieceOffset(tracks, ti, s, t) {
     var here = [{ track: ti, index: s.index, side: 0, same: true }];
     var taken = {};
@@ -1300,16 +1307,21 @@
       }
     }
     if (here.length < 2 || width > BUNDLE_AT) { return 0; }
-    // Measured across the way of the lowest track there, so that every
-    // track orders them the same.
-    var lowest = here.reduce(function (low, h) { return h.track < low.track ? h : low; });
-    var turn = lowest.same ? 1 : -1;
-    var q = along(s.a, s.b, t);
-    var way = L.point(s.ux * turn, s.uy * turn);
+    // Everything is measured across this segment's own way (to its left).
     var order = here.map(function (h) {
-      return { track: h.track, across: h.side * turn, prefers: exitSide(tracks[h.track].points, h.index, q, way) };
+      return { track: h.track, index: h.index, same: h.same, across: h.side };
     });
-    order.sort(function (x, y) { return (x.prefers - y.prefers) || (x.across - y.across) || (x.track - y.track); });
+    order.sort(function (x, y) {
+      var parting = partingSide(tracks, x, y);
+      if (parting) { return parting; }
+      if (Math.abs(x.across - y.across) > 0.5) { return x.across - y.across; }
+      // On top of each other all the way: the lower track keeps to the
+      // right of its own way. Its own way, not this segment's, so a pair
+      // keeps the same order all along, around every corner.
+      var lowerFirst = x.track < y.track ? 1 : -1;
+      var lower = x.track < y.track ? x : y;
+      return lower.same ? -lowerFirst : lowerFirst;
+    });
     var middle = order.reduce(function (sum, h) { return sum + h.across; }, 0) / order.length;
     var used = 0;
     var mine = 0;
@@ -1319,24 +1331,63 @@
       used += w;
     });
     // A move under a pixel isn't worth a bend.
-    return Math.abs(mine) < 1 ? 0 : Math.round(mine * turn * 10) / 10;
+    return Math.abs(mine) < 1 ? 0 : Math.round(mine * 10) / 10;
   }
 
-  // Which side of the way (through q, heading `way`, a unit vector) a line
-  // comes from and goes off to, as it leaves the shared way at either end:
-  // the first of its points, from its segment `index` onwards and backwards,
-  // that is clearly off the way. +1 or +2 for the left, -1 or -2 for the
-  // right, 0 for neither (or one each way, where it has to cross anyway).
-  function exitSide(points, index, q, way) {
-    function side(p) {
-      var d = (p.x - q.x) * -way.y + (p.y - q.y) * way.x;
-      return Math.abs(d) > CORRIDOR_PIXELS * 1.5 ? (d > 0 ? 1 : -1) : 0;
+  // Where two tracks part, which way each goes: +1 when x ends up on the
+  // left of y (seen travelling along this segment's way), -1 on the right,
+  // 0 for no preference. Both are followed from here, forwards and
+  // backwards, around every corner they take together, to where one turns
+  // off from the other; "left" is taken from the way they travel there.
+  // Lanes ordered by this bend side by side around corners (the inner
+  // line stays inner) and don't cross where lines part.
+  function partingSide(tracks, x, y) {
+    var score = 0;
+    [1, -1].forEach(function (ahead) {
+      var turnX = turnOff(tracks[x.track].points, x.index, x.same ? ahead : -ahead, tracks[y.track].points);
+      var turnY = turnOff(tracks[y.track].points, y.index, y.same ? ahead : -ahead, tracks[x.track].points);
+      // Going backwards, left and right swap.
+      score += (turnX - turnY) * ahead;
+    });
+    return score > 0 ? 1 : score < 0 ? -1 : 0;
+  }
+
+  // Follows `points` from segment `index` in `step` (+1 along its points,
+  // -1 back) while it stays by `other` (a polyline), and says which way it
+  // turns where it leaves: +1 left, -1 right, 0 straight on (the other line
+  // turned off instead) or never.
+  function turnOff(points, index, step, other) {
+    var limit = CORRIDOR_PIXELS * 1.5;
+    var k = step > 0 ? index + 1 : index;   // the next point along
+    var last = step > 0 ? points[index] : points[index + 1];
+    var way = null;
+    for (; k >= 0 && k < points.length; k += step) {
+      var p = points[k];
+      var dx = p.x - last.x;
+      var dy = p.y - last.y;
+      var length = Math.hypot(dx, dy);
+      if (length < 1) { continue; }
+      if (distanceToLine(p, other) > limit) {
+        // Still beside the other line a little way along this piece: the
+        // other line ends or turns off further on, not this one.
+        var soon = Math.min(length, 3 * limit) / length;
+        if (!way || distanceToLine(along(last, p, soon), other) <= limit) { return 0; }
+        var turn = (way.x * dy - way.y * dx) / length;
+        return Math.abs(turn) < 0.3 ? 0 : (turn > 0 ? 1 : -1);
+      }
+      way = L.point(dx / length, dy / length);
+      last = p;
     }
-    var ahead = 0;
-    var behind = 0;
-    for (var k = index + 1; k < points.length && !ahead; k++) { ahead = side(points[k]); }
-    for (var j = index; j >= 0 && !behind; j--) { behind = side(points[j]); }
-    return ahead + behind;
+    return 0;
+  }
+
+  // How far a pixel point is from a polyline.
+  function distanceToLine(p, points) {
+    var best = Infinity;
+    for (var i = 0; i < points.length - 1; i++) {
+      best = Math.min(best, L.LineUtil.pointToSegmentDistance(p, points[i], points[i + 1]));
+    }
+    return best;
   }
 
   // Half the length (pixels) of the slant where a line changes lane: long
@@ -1561,7 +1612,13 @@
       var style = spanStyle(member.entry, member.span);
       if (!style) { return; }
       new OffsetLine(member.span.shifted || spanPath(member.entry, member.span), {
-        offset: style.offset, weight: style.weight + 8, color: '#ffc107', opacity: 0.55,
+        offset: style.offset, weight: style.weight + 10, color: '#1d273b', opacity: 0.45,
+        interactive: false, pane: 'nbmHalo',
+      }).addTo(state.halo);
+      // A dark edge around a white glow: seen on lines of any color, and
+      // on light and dark backgrounds alike.
+      new OffsetLine(member.span.shifted || spanPath(member.entry, member.span), {
+        offset: style.offset, weight: style.weight + 6, color: '#ffffff', opacity: 0.9,
         interactive: false, pane: 'nbmHalo',
       }).addTo(state.halo);
     });
