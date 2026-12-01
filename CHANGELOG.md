@@ -12,8 +12,8 @@ New:
   `wireless` default color), and keep apart from cable lanes. They show a
   card with both ends, status, SSID and distance, are listed in the side
   panel under **Wireless links** with their own **Show** switch, and are
-  marked with moving stripes when picked there. The **Route of** field of a line can also be a
-  wireless link.
+  marked with moving stripes when picked there. The **Route of** field of
+  a line can also be a wireless link.
 - Picking a device, rack or cable in the map's side panel marks it until
   something else is picked or the map is clicked: a device or rack gets
   the **Show on map** ring, a cable white stripes moving along a dark
@@ -44,8 +44,13 @@ New:
   would cover each other, are drawn side by side there instead of on top
   of each other. Each takes the lane on the side it comes from or turns
   off to, so they don't cross where they part, and keeps its lane to its
-  next corner instead of bending back where another cable leaves. Plain
-  lines (roads, outlines) don't push cables aside.
+  next corner instead of bending back where another cable leaves. Many
+  cables turning a corner together bend side by side, inner ones staying
+  inner. Side-by-side cables are drawn thinner, so a bunch stays tidy.
+  Plain lines (roads, outlines) don't push cables aside.
+- The light around cables under the mouse is a white glow with a dark
+  edge, seen on cables of any color (it was yellow, and lost on yellow
+  cables).
 - Markers and shapes have a description, shown when the mouse rests on
   them. A device marker or cable route without one shows the device's or
   cable's own description.

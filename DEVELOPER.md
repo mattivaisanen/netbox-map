@@ -310,15 +310,19 @@ again after every `moveend`. Each span (or each anchor group, as one
 "track" as wide as its lanes) is split into segments, filed in a 64 px
 grid (`cellsOf()`, only within a screen of the view, as zoomed-in lines
 are millions of pixels long). `alongside()` finds segments that are nearly
-parallel (sine < 0.2) and within `LANE` px over a shared stretch; each
+parallel (sine < 0.2) and within `CORRIDOR_PIXELS` over a shared stretch; each
 segment is cut where others join or leave it, and `pieceOffset()` orders
 the tracks across the way and spreads them `LANE` px apart around where
-they are. The order comes first from `exitSide()`: following each track's
-points both ways from the piece to the first one clearly off the way, a
-track that leaves to the left takes a left lane, so lines don't cross
-where they part. Ties go by where the tracks are drawn, then by track
-number; everything is measured in the lowest track's direction, so every
-track agrees on the order. `shiftedPoints()` turns the per-piece offsets into
+they are. The order is pairwise (`partingSide()`): `turnOff()` follows
+both tracks forwards and backwards, around every corner they take
+together, to where one turns off from the other, and the one turning
+left goes left. "Left" is taken from the way they travel at that point,
+so a pair keeps its order around corners and the lanes bend side by side
+(inner stays inner) instead of crossing. A line merely running on after
+the other ends is not a turn. Ties go by where the tracks are drawn, then
+the lower track keeps to the right of its own way (again so the order
+survives corners). Lines sharing lanes are drawn at `SHARED_WIDTH` (60 %)
+of their width, `LANE` px apart. `shiftedPoints()` turns the per-piece offsets into
 a path with mitred corners and gentle slants (`SLANT`) at lane changes; the result
 goes in `span.shifted` (as latlngs) and is drawn and highlighted instead
 of the span's own path, with the group lanes of `OffsetLine` on top. Past
