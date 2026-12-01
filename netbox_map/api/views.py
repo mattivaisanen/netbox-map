@@ -1,9 +1,13 @@
 """REST API: /api/plugins/map/."""
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
+from rest_framework.response import Response
+from rest_framework.views import APIView
 
+from dcim.models import Cable
+from netbox.api.authentication import IsAuthenticatedOrLoginNotRequired
 from netbox.api.viewsets import NetBoxModelViewSet
 
-from .. import filtersets
+from .. import cable_search, filtersets
 from ..models import Map, MapMarker, MapOverlay, MapShape
 from . import serializers
 
@@ -32,3 +36,21 @@ class MapShapeViewSet(NetBoxModelViewSet):
     queryset = MapShape.objects.select_related('map')
     serializer_class = serializers.MapShapeSerializer
     filterset_class = filtersets.MapShapeFilterSet
+
+
+class CableSearchView(APIView):
+    """
+    Cables for the editor's route picker and the "Route of" field, described
+    by both ends instead of their label alone: GET ?q=<words>&limit=<n>
+    (default 50). Read only; lists only the cables the user may view.
+    """
+    permission_classes = [IsAuthenticatedOrLoginNotRequired]
+
+    def get(self, request):
+        try:
+            limit = min(max(int(request.query_params.get('limit', 50)), 1), 100)
+        except ValueError:
+            limit = 50
+        cables = Cable.objects.restrict(request.user, 'view')
+        cables = cable_search.search(cables, request.query_params.get('q', ''))[:limit]
+        return Response({'results': [cable_search.describe(cable) for cable in cables]})

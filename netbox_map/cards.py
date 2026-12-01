@@ -11,9 +11,12 @@ from django.db import models
 from django.db.models import F
 from django.urls import reverse
 from django.utils.http import urlencode
+from django.utils.translation import gettext as _
 
 from dcim.models import Device
 from netbox.plugins import get_plugin_config
+
+from . import cable_search
 
 PLUGIN = 'netbox_map'
 
@@ -27,7 +30,8 @@ DEFAULT_HOVER_FIELDS = {
     'circuits.circuit': ['status', 'provider', 'type'],
     'netbox_map.map': ['base_layer', 'description'],
     # Lines drawn as routes.
-    'dcim.cable': ['status', 'type', 'a_terminations', 'b_terminations', 'length'],
+    # Both ends are the card's title (see card_context()).
+    'dcim.cable': ['status', 'type', 'length'],
     'dcim.cablebundle': ['description'],
 }
 OTHER_FIELDS = ['status', 'description']
@@ -128,4 +132,9 @@ def card_context(obj, object_type, user, description=''):
         context['devices'] = Device.objects.restrict(user, 'view').filter(rack=obj).order_by(
             F('position').desc(nulls_last=True), 'name',
         )
+    if type_label == 'dcim.cable':
+        # Cables: both ends as the title, the label ("Cable 24") under it.
+        # Labels alone are often a port number, the same on every panel.
+        context['name'] = cable_search.ends(obj)
+        context['type'] = _('Cable {name}').format(name=obj)
     return context

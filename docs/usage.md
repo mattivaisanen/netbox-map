@@ -17,7 +17,8 @@ The button under them goes back to the start view.
   with a description show it the same way. Move the mouse onto the card to
   click its links. A
   rack's card shows its front elevation next to its details and the
-  devices in it. Which details show is set in the
+  devices in it. A cable's card is titled with both its ends (device and
+  port), its label under them. Which details show is set in the
   [configuration](configuration.md).
 - Click a marker for a link to its object. A diamond marker, or an area
   that opens a map, takes you to that map.
@@ -57,6 +58,7 @@ corner shows or hides it) has:
   areas, lines, circles or images.
 - **Maps:** submaps and the maps this one links to.
 - **Racks**, **Devices** and **Cables and circuits:** what is on the map.
+  Cables show their label followed by both ends.
   Click a name to zoom to it on the map, or the icon next to it to open its
   page. Long lists get a filter box.
 
@@ -77,7 +79,7 @@ it off. Everything is saved as you go.
 | Draw a line or an area | **Line** or **Area**, click the points, then **Finish** or double-click the last point. A dashed line shows where the next click goes. **Undo** (or Backspace) removes the last point. |
 | Draw straight across or up and down | A piece that is nearly straight across or up and down snaps to it, and an orange guide shows what it lines up with. Hold Shift to always snap, Alt to never snap. This also works when moving a shape's points, where a point can line up with the point before it one way and the point after it the other way, for neat corners. |
 | Draw a circle | **Circle**, click the center, then a point on the edge. |
-| Draw a cable route | **Cable**, click the points along the route, **Finish**, then pick the cable, cable bundle or circuit it belongs to. |
+| Draw a cable route | **Cable**, click the points along the route, **Finish**, then pick the cable, cable bundle or circuit it belongs to. Cables are listed by both ends (device and port) with their label, site and rack; type device, port, site or rack names to narrow the list. |
 | Add a junction | **Junction**, then click the spot. A junction is a point lines run through, such as a manhole, cable well or pole. |
 | Attach a line to something | While drawing a line or cable, click on a marker or junction (a ring shows it snaps), or on the edge of an area or circle. This works for every point, not just the ends: a cable drawn through a junction runs through it. Attached points follow when the marker or junction moves. |
 | Jump to a place (world maps) | Type a city, an address, or a latitude and longitude such as `48.85, 2.35` in the box at the top right, then Enter. When several places match, pick one from the list. |

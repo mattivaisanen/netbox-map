@@ -9,7 +9,7 @@ from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from dcim.models import CableBundle, Device, Rack
+from dcim.models import Cable, CableBundle, Device, FrontPort, Interface, Rack
 from netbox.plugins import get_plugin_config
 
 from ..models import Map, MapMarker, MapOverlay, MapShape
@@ -65,6 +65,26 @@ class APITests(TestCase):
             'map': map_.pk, 'object_type': 'netbox_map.mapshape', 'object_id': 1, 'x': 0, 'y': 0,
         }, format='json')
         self.assertEqual(response.status_code, 400, response.content)
+
+    def test_cable_search_tells_same_label_cables_apart(self):
+        # Two cables both labelled "24", on different patch panels.
+        switch = make_device('sw01')
+        panels = {}
+        for name in ('pp-north', 'pp-south'):
+            panel = make_device(name)
+            panels[name] = FrontPort.objects.create(device=panel, name='24', type='8p8c')
+        for i, name in enumerate(panels):
+            port = Interface.objects.create(device=switch, name=f'Gi1/0/{i + 1}', type='1000base-t')
+            Cable(label='24', a_terminations=[port], b_terminations=[panels[name]]).save()
+
+        url = reverse('plugins-api:netbox_map-api:cable_search')
+        found = self.client.get(url, {'q': '24 south'}).json()['results']
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0]['display'], 'sw01 Gi1/0/2 \u2194 pp-south 24')
+        self.assertEqual(found[0]['detail'], 'Cable 24 \u00b7 Site A')
+        # Port names are searched too, and every cable shows its ends.
+        self.assertEqual(len(self.client.get(url, {'q': 'Gi1/0/1'}).json()['results']), 1)
+        self.assertEqual(len(self.client.get(url, {'q': '24'}).json()['results']), 2)
 
 
 class ScriptTextTests(TestCase):
@@ -217,6 +237,27 @@ class MapViewTests(TestCase):
         # Only tile backgrounds: the vector one needs WebGL.
         self.assertTrue(data['backgrounds'])
         self.assertTrue(all(layer.get('url') for layer in data['backgrounds']))
+
+    def test_cables_named_by_both_ends(self):
+        switch = make_device('sw01')
+        port = Interface.objects.create(device=switch, name='Gi1/0/7', type='1000base-t')
+        panel = FrontPort.objects.create(device=make_device('pp-east'), name='12', type='8p8c')
+        cable = Cable(label='12', a_terminations=[port], b_terminations=[panel])
+        cable.save()
+        line = MapShape.objects.create(map=make_map(), kind='line', points=[[0, 0], [1, 1]], object=cable)
+
+        # Sidebar and popups: the label, then both ends.
+        data = self.client.get(line.map.get_absolute_url()).context['map_data']
+        self.assertEqual(data['shapes'][0]['route_name'], '12 \u00b7 sw01 Gi1/0/7 \u2194 pp-east 12')
+        # Hover card: both ends as the title, the label under it.
+        card = self.client.get(reverse('plugins:netbox_map:shape_card', args=[line.pk]))
+        self.assertContains(card, 'sw01 Gi1/0/7 \u2194 pp-east 12')
+        self.assertContains(card, 'Cable 12')
+        # "Route of": searches the plugin's cable search, the chosen cable named by its ends.
+        form = self.client.get(reverse('plugins:netbox_map:mapshape_edit', args=[line.pk]))
+        self.assertContains(form, reverse('plugins-api:netbox_map-api:cable_search'))
+        self.assertContains(form, 'ts-description-field="detail"')
+        self.assertContains(form, 'sw01 Gi1/0/7 \u2194 pp-east 12')
 
     def test_descriptions_on_hover(self):
         device = make_device()

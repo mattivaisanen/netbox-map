@@ -4,6 +4,14 @@
 
 New:
 
+- Cables are named by what they connect, not only by their label (often
+  just a port number, the same on every patch panel):
+  - The cable list when drawing a cable route, and the **Route of** field,
+    show device and port on both ends, with the cable's label, site and
+    rack. Search matches all of these, so "sw01 24" finds cable 24 on sw01.
+  - The map sidebar and popups show the label followed by both ends.
+  - A cable route's hover card has both ends as its title, the label
+    under it.
 - Lines, cables and areas snap straight across or up and down while you
   draw them or move their points, when they are nearly so. A guide shows
   what the point lines up with. Hold Shift to always snap, Alt to never.
