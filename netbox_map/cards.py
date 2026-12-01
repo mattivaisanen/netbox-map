@@ -1,7 +1,7 @@
 """
 The card shown when the mouse rests on a marker: the object's name, its
 type and a few of its fields, laid out like the attribute panels on NetBox's
-own object pages. Lines drawn as a cable's or circuit's route get the
+own object pages. Lines drawn as a route (cable, circuit, wireless link) get the
 same card. Which fields show is set per object type with the
 `hover_fields` setting. Racks also show their front elevation and the
 devices in them.
@@ -16,7 +16,7 @@ from django.utils.translation import gettext as _
 from dcim.models import Device
 from netbox.plugins import get_plugin_config
 
-from . import cable_search
+from . import cable_search, wireless_search
 
 PLUGIN = 'netbox_map'
 
@@ -33,6 +33,7 @@ DEFAULT_HOVER_FIELDS = {
     # Both ends are the card's title (see card_context()).
     'dcim.cable': ['status', 'type', 'length'],
     'dcim.cablebundle': ['description'],
+    'wireless.wirelesslink': ['status', 'ssid', 'distance'],
 }
 OTHER_FIELDS = ['status', 'description']
 
@@ -91,9 +92,9 @@ def field_row(obj, path):
         row['url'] = value.get_absolute_url() if hasattr(value, 'get_absolute_url') else None
     elif isinstance(value, models.Manager):
         return None
-    elif name == 'length' and value is not None and getattr(owner, 'length_unit', None):
-        # A cable's length with its unit: "12 Meters".
-        row['text'] = f'{value:g} {owner.get_length_unit_display()}'
+    elif name in ('length', 'distance') and value is not None and getattr(owner, f'{name}_unit', None):
+        # A cable's length or a wireless link's distance with its unit: "12 Meters".
+        row['text'] = f'{value:g} {getattr(owner, f"get_{name}_unit_display")()}'
     elif isinstance(value, (list, tuple)):
         # Such as a cable's terminations.
         row['text'] = ', '.join(_describe(item) for item in value)
@@ -137,4 +138,8 @@ def card_context(obj, object_type, user, description=''):
         # Labels alone are often a port number, the same on every panel.
         context['name'] = cable_search.ends(obj)
         context['type'] = _('Cable {name}').format(name=obj)
+    elif type_label == 'wireless.wirelesslink':
+        # Wireless links the same: both ends, then the SSID ("Wireless link Office").
+        context['name'] = wireless_search.ends(obj)
+        context['type'] = _('Wireless link {name}').format(name=obj)
     return context

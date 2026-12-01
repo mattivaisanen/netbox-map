@@ -12,7 +12,7 @@ building to each floor.
 
 Maps are drawn and edited right in NetBox: drag devices into place, draw
 room outlines, and line a floor plan up with the world map below it. Rest
-the mouse on a device, rack or cable to see its details, filter what is
+the mouse on a device, rack, cable or wireless link to see its details, filter what is
 shown from the side panel, switch between street and satellite views, and
 turn a map so it matches how the building is laid out. Any map can be saved
 as a PNG, SVG or PDF file, exactly as it is shown.
@@ -33,6 +33,8 @@ as a PNG, SVG or PDF file, exactly as it is shown.
 - **Cable routes:** lines tied to a NetBox cable, cable bundle or circuit,
   showing where it runs. Cables that share part of their way are drawn
   side by side instead of on top of each other.
+- **Wireless links:** dotted lines tied to a NetBox wireless link, drawn
+  straight between the two devices or racks it connects.
 - **Descriptions:** markers and shapes can have a description, shown when
   the mouse rests on them. An area can open another map, so clicking a building
   outline takes you to the building.

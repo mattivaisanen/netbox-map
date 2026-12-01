@@ -25,6 +25,11 @@
           <i class="mdi mdi-cable-data" aria-hidden="true"></i> {% trans "Cable" %}
         </button>
       {% endif %}
+      {% if map_data.search.wirelesslink %}
+        <button type="button" class="btn btn-sm btn-outline-primary" data-nbm-draw="wireless" title="{% trans 'Draw a wireless link between two markers' %}">
+          <i class="mdi mdi-wifi" aria-hidden="true"></i> {% trans "Wireless" %}
+        </button>
+      {% endif %}
       {% if map_data.search.cable %}
         <button type="button" class="btn btn-sm btn-outline-primary" data-nbm-suggest-cables title="{% trans 'List cables NetBox already has between racks and devices on this map, to add as lines' %}">
           <i class="mdi mdi-lightbulb-on-outline" aria-hidden="true"></i> {% trans "Suggest cables" %}

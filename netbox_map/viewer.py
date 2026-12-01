@@ -15,8 +15,9 @@ from django.utils.http import urlencode
 
 from dcim.models import Cable
 from netbox.plugins import get_plugin_config
+from wireless.models import WirelessLink
 
-from . import cable_search, health
+from . import cable_search, health, wireless_search
 from .choices import BaseLayerChoices
 from .models import MapMarker
 
@@ -38,7 +39,7 @@ OBJECT_ICON = 'map-marker'
 
 
 # The kinds `default_colors` can name (see __init__.py).
-COLOR_KINDS = ('device', 'rack', 'object', 'cable', 'line', 'area', 'circle', 'junction')
+COLOR_KINDS = ('device', 'rack', 'object', 'cable', 'wireless', 'line', 'area', 'circle', 'junction')
 
 
 def default_colors():
@@ -154,17 +155,22 @@ def _overlay(overlay):
 
 
 def route_object(shape, user, visible=None):
-    """The cable, cable bundle or circuit `shape` is the route of, if the user may see it."""
+    """The cable, cable bundle, circuit or wireless link `shape` is the route of, if the user may see it."""
     obj = shape.object if shape.object_type_id else None
     return obj if _sees(obj, user, visible) else None
 
 
 def route_name(route):
     """
-    A route's name where routes are listed. Cables get both ends after the
-    label: labels are often only a port number, the same on every panel.
+    A route's name where routes are listed. Cables and wireless links get
+    both ends after their label or SSID: labels are often only a port
+    number, the same on every panel, and many links share one SSID.
     """
-    return cable_search.name(route) if isinstance(route, Cable) else str(route)
+    if isinstance(route, Cable):
+        return cable_search.name(route)
+    if isinstance(route, WirelessLink):
+        return wireless_search.name(route)
+    return str(route)
 
 
 def _shape(shape, user, visible=None):
@@ -192,6 +198,8 @@ def _shape(shape, user, visible=None):
         'route_url': route.get_absolute_url() if route else None,
         'route_color': f'#{route.color}' if getattr(route, 'color', '') else None,
         'status': route.get_status_color() if route is not None and hasattr(route, 'get_status_color') else None,
+        # Drawn dotted, straight between its ends, apart from cable lanes.
+        'wireless': isinstance(route, WirelessLink),
         'edit_url': reverse('plugins:netbox_map:mapshape_edit', args=[shape.pk]),
     }
 
@@ -206,6 +214,10 @@ SEARCHABLE = {
     'cable': ('dcim.cable', 'plugins-api:netbox_map-api:cable_search', 'dcim.view_cable'),
     'cablebundle': ('dcim.cablebundle', 'dcim-api:cablebundle-list', 'dcim.view_cablebundle'),
     'circuit': ('circuits.circuit', 'circuits-api:circuit-list', 'circuits.view_circuit'),
+    # Wireless links too, by both ends (wireless_search.py).
+    'wirelesslink': (
+        'wireless.wirelesslink', 'plugins-api:netbox_map-api:wireless_search', 'wireless.view_wirelesslink',
+    ),
 }
 # Searches limited to the map's region, site or location.
 SCOPED_SEARCHES = ('device', 'rack')
@@ -275,8 +287,9 @@ def map_data(map_, request, highlight=None):
     visible = visible_objects(
         [m.object for m in markers if m.object_type_id] + [s.object for s in shapes if s.object_type_id], user
     )
-    # The ends of cable routes, named by route_name(), in a fixed number of queries.
+    # The ends of cable and wireless routes, named by route_name(), in a fixed number of queries.
     cable_search.prefetch_ends(s.object for s in shapes if isinstance(s.object, Cable))
+    wireless_search.prefetch_ends(s.object for s in shapes if isinstance(s.object, WirelessLink))
     health_config = health.settings() or {}
     markers = [data for data in (_marker(marker, user, visible, health_config) for marker in markers) if data]
     return_url = map_.get_absolute_url()

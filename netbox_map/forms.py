@@ -19,8 +19,9 @@ from utilities.forms.fields import (
 )
 from utilities.forms.mixins import GenericObjectFormMixin
 from utilities.forms.rendering import FieldSet
+from wireless.models import WirelessLink
 
-from . import cable_search, images
+from . import cable_search, images, wireless_search
 from .choices import BaseLayerChoices, ShapeKindChoices
 from .models import MAP_SCOPE_TYPES, ROUTE_TYPES, Map, MapMarker, MapOverlay, MapShape, marker_types
 
@@ -142,28 +143,33 @@ class MapMarkerForm(GenericObjectFormMixin, forms.ModelForm):
 
 class RouteChoiceField(GenericObjectChoiceField):
     """
-    The "Route of" field. Cables are listed by both ends (cable_search.py)
-    instead of by label alone, which is often only a port number; bundles
-    and circuits as NetBox lists them.
+    The "Route of" field. Cables and wireless links are listed by both ends
+    (cable_search.py, wireless_search.py) instead of by label or SSID alone;
+    bundles and circuits as NetBox lists them.
     """
+    # Model -> (the plugin's search for it, the module naming its objects).
+    SEARCHES = {
+        Cable: ('plugins-api:netbox_map-api:cable_search', cable_search),
+        WirelessLink: ('plugins-api:netbox_map-api:wireless_search', wireless_search),
+    }
 
     def prepare(self, form, field_name):
         super().prepare(form, field_name)
-        if self.selected_model is not Cable:
+        if self.selected_model not in self.SEARCHES:
             return
-        # Search the plugin's cable search, and show its `detail` (label and
-        # places) under each cable, where NetBox shows a description.
+        viewname, module = self.SEARCHES[self.selected_model]
+        # Search the plugin's own search, and show its `detail` (label and
+        # places) under each result, where NetBox shows a description.
         widget = self.object_field.widget
-        widget.attrs['data-url'] = reverse('plugins-api:netbox_map-api:cable_search')
+        widget.attrs['data-url'] = reverse(viewname)
         widget.attrs['ts-description-field'] = 'detail'
-        # The chosen cable, shown before any search, is named the same way.
-        self.object_field.label_from_instance = self._cable_label
-        self.object_field.widget.choices = self.object_field.choices
 
-    @staticmethod
-    def _cable_label(cable):
-        cable_search.prefetch_ends([cable])
-        return cable_search.name(cable)
+        # The chosen object, shown before any search, is named the same way.
+        def label(obj):
+            module.prefetch_ends([obj])
+            return module.name(obj)
+        self.object_field.label_from_instance = label
+        self.object_field.widget.choices = self.object_field.choices
 
 
 class MapShapeForm(GenericObjectFormMixin, forms.ModelForm):
@@ -176,7 +182,7 @@ class MapShapeForm(GenericObjectFormMixin, forms.ModelForm):
     object = RouteChoiceField(
         label=_('Route of'), content_type_queryset=ContentType.objects.filter(ROUTE_TYPES), required=False,
         selector=True, hx_target_id='shape-object',
-        help_text=_('The cable, cable bundle or circuit this line is the route of.'),
+        help_text=_('The cable, cable bundle, circuit or wireless link this line is the route of.'),
     )
 
     curved = forms.BooleanField(

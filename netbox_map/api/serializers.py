@@ -68,7 +68,7 @@ class MapShapeSerializer(ChangeLogMessageSerializer, ValidatedModelSerializer):
     kind = ChoiceField(choices=ShapeKindChoices)
     level = ChoiceField(choices=ShapeLevelChoices, required=False)
     link = serializers.PrimaryKeyRelatedField(queryset=Map.objects.all(), required=False, allow_null=True)
-    # The cable, cable bundle or circuit a line is the route of.
+    # The cable, cable bundle, circuit or wireless link a line is the route of.
     object_type = ContentTypeField(queryset=ObjectType.objects.filter(ROUTE_TYPES), required=False, allow_null=True,
                                    default=None)
     object_id = serializers.IntegerField(required=False, allow_null=True, default=None)

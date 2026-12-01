@@ -889,16 +889,24 @@
   // Colors and width of a line. A cable route is drawn in its own color when
   // it has been given one, else its cable's color, else the default cable
   // color, else its status color (through a class); other lines in theirs.
+  // A wireless link is the same with the default wireless color, and drawn
+  // as a row of dots (`dots`) so it can't be taken for a cable.
   function lineStyle(shape) {
     var style = { color: shapeColor(shape), weight: 3, className: '' };
     if (shape.object) {
       style.weight = 5;
+      var fallback = shape.wireless ? defaultColors.wireless : defaultColors.cable;
+      if (shape.wireless) { style.dots = true; }
       if (hasOwnColor(shape)) { return style; }
-      style.color = shape.route_color || defaultColors.cable || '#6c757d';
-      if (!shape.route_color && !defaultColors.cable && shape.status) { style.className = 'nbm-route nbm-route-' + shape.status; }
+      style.color = shape.route_color || fallback || '#6c757d';
+      if (!shape.route_color && !fallback && shape.status) { style.className = 'nbm-route nbm-route-' + shape.status; }
     }
     return style;
   }
+
+  // Dots for a wireless link `weight` pixels wide: round caps on dashes of
+  // almost no length, two widths apart.
+  function dots(weight) { return '0.1 ' + (weight * 2); }
 
   // Dashes for a line `weight` pixels wide: long enough not to look dotted.
   function dashes(weight) { return (weight * 3) + ' ' + (weight * 2); }
@@ -946,6 +954,9 @@
         if (a && b && a !== b) {
           span.sign = a < b ? 1 : -1;
           span.group = a < b ? a + '|' + b : b + '|' + a;
+          // Wireless links between the same two anchors take lanes beside
+          // each other, not among the cables there ('a|b|wireless').
+          if (entry.data.wireless) { span.group += '|wireless'; }
           (groups[span.group] = groups[span.group] || []).push({ entry: entry, span: span });
         }
         entry.spans.push(span);
@@ -955,7 +966,7 @@
       var members = groups[key].sort(function (x, y) { return x.entry.data.id - y.entry.data.id; });
       members.forEach(function (member, i) {
         member.span.lane = (i - (members.length - 1) / 2) * member.span.sign;
-        member.span.bundled = members.length > BUNDLE_AT;
+        member.span.bundled = members.length > BUNDLE_AT && !member.entry.data.wireless;
         member.span.leader = i === 0;
         member.span.shared = members.length > 1;
       });
@@ -1140,8 +1151,9 @@
           width: span.bundled ? 2 : (span.group ? state.groups[span.group].length : 1),
           // Cable routes share lanes with cable routes, plain lines with
           // plain lines: a cable is not pushed aside by a road or an outline
-          // drawn next to it.
-          route: !!entry.data.object,
+          // drawn next to it. Wireless links go through the air: they keep
+          // to their own straight way past cables, so only share with each other.
+          route: entry.data.wireless ? 'wireless' : !!entry.data.object,
         });
       });
     });
@@ -1471,8 +1483,11 @@
       var style = spanStyle(entry, span);
       if (!style) { return; }
       linePieces(state, entry, span.shifted || spanPath(entry, span)).forEach(function (piece) {
+        // Under a higher area: dashed. A wireless link stays dotted, fainter.
+        var dash = style.dots ? dots(style.weight) : (piece.under ? dashes(style.weight) : null);
         new OffsetLine(piece.latlngs, L.Util.extend({}, style, {
-          interactive: false, pane: 'nbmLines', dashArray: piece.under ? dashes(style.weight) : null, lineCap: piece.under ? 'butt' : 'round',
+          interactive: false, pane: 'nbmLines', dashArray: dash, lineCap: piece.under && !style.dots ? 'butt' : 'round',
+          opacity: piece.under && style.dots ? 0.5 : 1,
         })).addTo(entry.visual);
       });
     });
@@ -1582,7 +1597,9 @@
     if (members && members.length > 1) {
       var ends = span.group.split('|');
       var title = t('{cables} between {start} and {end}', {
-        cables: plural(members.length, '{count} cable', '{count} cables'),
+        cables: entry.data.wireless
+          ? plural(members.length, '{count} wireless link', '{count} wireless links')
+          : plural(members.length, '{count} cable', '{count} cables'),
         start: anchorName(state, ends[0]), end: anchorName(state, ends[1]),
       });
       return {
@@ -2415,6 +2432,7 @@
     { key: 'other', text: t('Other objects'), icon: 'map-marker' },
     { key: 'label', text: t('Labels'), icon: 'label-outline' },
     { key: 'cable', text: t('Cables'), icon: 'cable-data' },
+    { key: 'wireless', text: t('Wireless links'), icon: 'wifi' },
     { key: 'area', text: t('Areas'), icon: 'vector-polygon' },
     { key: 'line', text: t('Lines'), icon: 'vector-polyline' },
     { key: 'circle', text: t('Circles'), icon: 'vector-circle' },
@@ -2439,7 +2457,8 @@
     });
     Object.keys(state.shapes).forEach(function (id) {
       var shape = state.shapes[id];
-      parts.push({ category: shape.data.object ? 'cable' : shape.data.kind, layer: shape.layer, shape: shape.data, entry: shape });
+      var category = shape.data.wireless ? 'wireless' : (shape.data.object ? 'cable' : shape.data.kind);
+      parts.push({ category: category, layer: shape.layer, shape: shape.data, entry: shape });
     });
     Object.keys(state.overlays).forEach(function (id) {
       parts.push({ category: 'image', layer: state.overlays[id].layer });
@@ -2583,11 +2602,12 @@
     data.shapes.forEach(function (shape) { if (shape.link_url) { addMap(shape.link_name, shape.link_url); } });
     if (maps.length) { sidebarList(sidebarSection(aside, t('Maps')), maps); }
 
-    // Devices, racks and cables on the map: click to zoom in, icon to open.
+    // Devices, racks, cables and wireless links on the map: click to zoom in, icon to open.
     [
       { key: 'rack', title: t('Racks') },
       { key: 'device', title: t('Devices') },
       { key: 'cable', title: t('Cables and circuits') },
+      { key: 'wireless', title: t('Wireless links') },
     ].forEach(function (group) {
       var members = parts.filter(function (p) { return p.category === group.key; });
       if (!members.length) { return; }
@@ -2951,18 +2971,21 @@
         saveShape('area', points);
         return;
       }
-      // Between anchors other lines already use, the new line takes their path.
-      var line = adoptPaths(state, { points: drawing.points.slice(), ends: drawnEnds(), smooth: [] });
+      // Between anchors other lines already use, the new line takes their
+      // path. Not a wireless link: it goes straight through the air, as clicked.
+      var line = { points: drawing.points.slice(), ends: drawnEnds(), smooth: [] };
+      if (drawing.kind !== 'wireless') { line = adoptPaths(state, line); }
       points = line.points.map(function (p) { return [p.lng, p.lat]; });
-      if (drawing.kind === 'cable') {
-        // A cable route is a line tied to a cable, bundle or circuit.
+      if (drawing.kind === 'cable' || drawing.kind === 'wireless') {
+        // A cable route is a line tied to a cable, bundle or circuit; a
+        // wireless one to a wireless link.
         state.tool = null;
-        say(t('Pick what this route is for.'));
+        say(drawing.kind === 'wireless' ? t('Pick the wireless link.') : t('Pick what this route is for.'));
         pickRoute(state, drawing.points[drawing.points.length - 1], function (type, id) {
           api('POST', data.api.shapes, {
             map: data.id, kind: 'line', points: points, object_type: type, object_id: id, ends: line.ends, smooth: line.smooth,
           }).then(reload, failed);
-        }, stopTool, routeEndObjects(state, line.ends));
+        }, stopTool, routeEndObjects(state, line.ends), drawing.kind === 'wireless' ? WIRELESS_KINDS : CABLE_KINDS);
         return;
       }
       saveShape('line', points, null, line.ends, line.smooth);
@@ -3026,7 +3049,7 @@
     function snapped(event) {
       var free = { latlng: event.latlng, anchor: null, guides: [] };
       if (!drawing || drawing.kind === 'circle' || drawing.kind === 'junction') { return free; }
-      var isLine = drawing.kind === 'line' || drawing.kind === 'cable';
+      var isLine = drawing.kind === 'line' || drawing.kind === 'cable' || drawing.kind === 'wireless';
       var target = isLine && snapTarget(state, event.containerPoint);
       if (target) { return L.Util.extend(target, { guides: [] }); }
       var points = drawing.points;
@@ -3384,16 +3407,21 @@
     return menu;
   }
 
-  // What a drawn cable route can be tied to.
-  var ROUTE_KINDS = [
-    { kind: 'cable', text: t('Cable'), search: t('Search cables'), icon: 'cable-data' },
+  // What a drawn route can be tied to: the Cable tool's choices and the
+  // Wireless tool's. `near`: the search suggests objects between the
+  // markers the line is drawn between (routeEndObjects()).
+  var CABLE_KINDS = [
+    { kind: 'cable', text: t('Cable'), search: t('Search cables'), icon: 'cable-data', near: true },
     { kind: 'cablebundle', text: t('Cable bundle'), search: t('Search cable bundles'), icon: 'cable-data' },
     { kind: 'circuit', text: t('Circuit'), search: t('Search circuits'), icon: 'transit-connection-variant' },
   ];
+  var WIRELESS_KINDS = [
+    { kind: 'wirelesslink', text: t('Wireless link'), search: t('Search wireless links'), icon: 'wifi', near: true },
+  ];
 
   // The NetBox objects ('app.model:id') of the markers a drawn route starts
-  // and ends on, such as two racks. The cable search suggests cables
-  // between them first.
+  // and ends on, such as two racks. The cable and wireless link searches
+  // suggest what runs between them first.
   function routeEndObjects(state, ends) {
     return [ends.start, ends.end].map(function (anchor) {
       var layer = anchor && anchor.marker !== undefined ? state.markers[anchor.marker] : null;
@@ -3401,10 +3429,11 @@
     }).filter(Boolean);
   }
 
-  // Asks which cable, bundle or circuit a drawn route belongs to. Calls
-  // pick(type, id) with the choice, or cancel() when the menu is closed.
-  // `near` (routeEndObjects()) goes to the cable search.
-  function pickRoute(state, latlng, pick, cancel, near) {
+  // Asks which of `kinds` (CABLE_KINDS or WIRELESS_KINDS) a drawn route
+  // belongs to. Calls pick(type, id) with the choice, or cancel() when the
+  // menu is closed. `near` (routeEndObjects()) goes to the searches that
+  // take it. With only one kind to choose, its search opens at once.
+  function pickRoute(state, latlng, pick, cancel, near, kinds) {
     var data = state.data;
     var menu = mapMenu(state.map, state.map.latLngToContainerPoint(latlng));
     var done = false;
@@ -3417,33 +3446,45 @@
     }
     function onKey(event) { if (event.key === 'Escape') { close(false); } }
     document.addEventListener('keydown', onKey);
-    // The first choice: cable, bundle or circuit. Each opens a search,
-    // which has a Back button to this choice; the drawn line is kept.
+    var offered = kinds.filter(function (entry) { return data.search[entry.kind]; });
+    // One kind's search. With a choice of kinds, it has a Back button to
+    // that choice; the drawn line is kept.
+    function search(entry) {
+      var source = data.search[entry.kind];
+      if (entry.near && near && near.length) { source = L.Util.extend({}, source, { near: near }); }
+      searchList(menu, source, entry.search,
+        function (key) { return data.shapes.some(function (s) { return s.object === key; }); },
+        function (obj, type) { close(true); pick(type, obj.id); });
+      if (offered.length > 1) { backButton(menu, choices); }
+    }
+    // The first choice: cable, bundle or circuit, each opening its search.
     function choices() {
       menu.innerHTML = '';
       var title = L.DomUtil.create('div', 'small text-secondary px-2 pt-1', menu);
       title.textContent = t('This route is for:');
-      ROUTE_KINDS.forEach(function (entry) {
-        if (!data.search[entry.kind]) { return; }
+      offered.forEach(function (entry) {
         var item = L.DomUtil.create('button', 'btn btn-sm btn-ghost-secondary w-100 text-start', menu);
         item.type = 'button';
         item.innerHTML = '<i class="mdi mdi-' + entry.icon + '"></i> ' + entry.text;
         item.addEventListener('click', function (click) {
           L.DomEvent.stop(click);
-          var source = data.search[entry.kind];
-          if (entry.kind === 'cable' && near && near.length) { source = L.Util.extend({}, source, { near: near }); }
-          searchList(menu, source, entry.search,
-            function (key) { return data.shapes.some(function (s) { return s.object === key; }); },
-            function (obj, type) { close(true); pick(type, obj.id); });
-          backButton(menu, choices);
+          search(entry);
         });
       });
-      var cancelButton = L.DomUtil.create('button', 'btn btn-sm btn-ghost-danger w-100 text-start', menu);
-      cancelButton.type = 'button';
-      cancelButton.innerHTML = '<i class="mdi mdi-close"></i> ' + t('Cancel');
-      cancelButton.addEventListener('click', function () { close(false); });
+      cancelButton();
     }
-    choices();
+    function cancelButton() {
+      var button = L.DomUtil.create('button', 'btn btn-sm btn-ghost-danger w-100 text-start', menu);
+      button.type = 'button';
+      button.innerHTML = '<i class="mdi mdi-close"></i> ' + t('Cancel');
+      button.addEventListener('click', function () { close(false); });
+    }
+    if (offered.length === 1) {
+      search(offered[0]);
+      cancelButton();
+    } else {
+      choices();
+    }
   }
 
   // Cables NetBox already has between racks and devices on the map, with
