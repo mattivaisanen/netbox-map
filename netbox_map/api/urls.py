@@ -13,4 +13,6 @@ router.register('shapes', views.MapShapeViewSet)
 urlpatterns = router.urls + [
     # The route picker's cable search (cables listed by both ends).
     path('cable-search/', views.CableSearchView.as_view(), name='cable_search'),
+    # The same for wireless links.
+    path('wireless-search/', views.WirelessSearchView.as_view(), name='wireless_search'),
 ]

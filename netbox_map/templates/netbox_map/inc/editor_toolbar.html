@@ -25,6 +25,11 @@
           <i class="mdi mdi-cable-data" aria-hidden="true"></i> {% trans "Cable" %}
         </button>
       {% endif %}
+      {% if map_data.search.wirelesslink %}
+        <button type="button" class="btn btn-sm btn-outline-primary" data-nbm-draw="wireless" title="{% trans 'Draw a wireless link between two markers' %}">
+          <i class="mdi mdi-wifi" aria-hidden="true"></i> {% trans "Wireless" %}
+        </button>
+      {% endif %}
       <button type="button" class="btn btn-sm btn-outline-secondary d-none" data-nbm-undo title="{% trans 'Remove the last point (Backspace)' %}">
         <i class="mdi mdi-undo" aria-hidden="true"></i> {% trans "Undo" %}
       </button>

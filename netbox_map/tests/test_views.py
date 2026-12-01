@@ -11,6 +11,7 @@ from rest_framework.test import APIClient
 
 from dcim.models import Cable, CableBundle, Device, FrontPort, Interface, Rack, RearPort
 from netbox.plugins import get_plugin_config
+from wireless.models import WirelessLink
 
 from ..models import Map, MapMarker, MapOverlay, MapShape
 from ..strings import TEXTS
@@ -318,6 +319,50 @@ class MapViewTests(TestCase):
         self.assertContains(form, reverse('plugins-api:netbox_map-api:cable_search'))
         self.assertContains(form, 'ts-description-field="detail"')
         self.assertContains(form, 'sw01 Gi1/0/7 \u2194 pp-east 12')
+
+    def test_wireless_links(self):
+        # A link between two racks' radios, and one elsewhere with the same SSID.
+        site = make_site()
+        racks = [Rack.objects.create(site=site, name=name) for name in ('Mast A', 'Mast B')]
+        radios = []
+        for rack in racks:
+            device = make_device(f'radio-{rack.name[-1].lower()}')
+            device.rack = rack
+            device.save()
+            radios.append(Interface.objects.create(device=device, name='wlan0', type='ieee802.11ac'))
+        between = WirelessLink.objects.create(interface_a=radios[0], interface_b=radios[1], ssid='Backhaul')
+        other = WirelessLink.objects.create(
+            interface_a=Interface.objects.create(device=make_device('ap-1'), name='wlan0', type='ieee802.11ac'),
+            interface_b=Interface.objects.create(device=make_device('cpe-1'), name='wlan0', type='ieee802.11ac'),
+            ssid='Backhaul',
+        )
+
+        # The search lists links by both ends and matches their devices.
+        url = reverse('plugins-api:netbox_map-api:wireless_search')
+        found = self.client.get(url, {'q': 'cpe-1'}).json()['results']
+        self.assertEqual([link['id'] for link in found], [other.pk])
+        self.assertEqual(found[0]['display'], 'ap-1 wlan0 \u2194 cpe-1 wlan0')
+        # Drawn between the two racks (either way round): that link is suggested first.
+        near = [f'dcim.rack:{racks[1].pk}', f'dcim.rack:{racks[0].pk}']
+        found = self.client.get(url, {'q': 'Backhaul', 'near': near}).json()['results']
+        self.assertEqual([link['id'] for link in found], [between.pk, other.pk])
+        self.assertTrue(found[0]['suggested'])
+        self.assertFalse(found[1]['suggested'])
+
+        # On the map: marked wireless, named by SSID and both ends, with its card.
+        line = MapShape(map=make_map(), kind='line', points=[[0, 0], [1, 1]], object=between)
+        line.full_clean()
+        line.save()
+        data = self.client.get(line.map.get_absolute_url()).context['map_data']
+        self.assertTrue(data['shapes'][0]['wireless'])
+        self.assertEqual(data['shapes'][0]['route_name'], 'Backhaul \u00b7 radio-a wlan0 \u2194 radio-b wlan0')
+        self.assertIn('wirelesslink', data['search'])
+        card = self.client.get(reverse('plugins:netbox_map:shape_card', args=[line.pk]))
+        self.assertContains(card, 'radio-a wlan0 \u2194 radio-b wlan0')
+        self.assertContains(card, 'Wireless link Backhaul')
+        # "Route of" searches the plugin's wireless search.
+        form = self.client.get(reverse('plugins:netbox_map:mapshape_edit', args=[line.pk]))
+        self.assertContains(form, url)
 
     def test_descriptions_on_hover(self):
         device = make_device()

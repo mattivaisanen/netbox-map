@@ -6,8 +6,9 @@ from rest_framework.views import APIView
 from dcim.models import Cable
 from netbox.api.authentication import IsAuthenticatedOrLoginNotRequired
 from netbox.api.viewsets import NetBoxModelViewSet
+from wireless.models import WirelessLink
 
-from .. import cable_search, filtersets
+from .. import cable_search, filtersets, wireless_search
 from ..models import Map, MapMarker, MapOverlay, MapShape
 from . import serializers
 
@@ -38,6 +39,14 @@ class MapShapeViewSet(NetBoxModelViewSet):
     filterset_class = filtersets.MapShapeFilterSet
 
 
+def _limit(request):
+    """The number of results asked for: 1 to 100, default 50."""
+    try:
+        return min(max(int(request.query_params.get('limit', 50)), 1), 100)
+    except ValueError:
+        return 50
+
+
 class CableSearchView(APIView):
     """
     Cables for the editor's route picker and the "Route of" field, described
@@ -49,13 +58,27 @@ class CableSearchView(APIView):
     permission_classes = [IsAuthenticatedOrLoginNotRequired]
 
     def get(self, request):
-        try:
-            limit = min(max(int(request.query_params.get('limit', 50)), 1), 100)
-        except ValueError:
-            limit = 50
+        limit = _limit(request)
         cables = Cable.objects.restrict(request.user, 'view')
         cables = cable_search.search(
             cables, request.query_params.get('q', ''), request.query_params.get('end', ''),
             cable_search.parse_near(request.query_params.getlist('near')),
         )[:limit]
         return Response({'results': [cable_search.describe(cable) for cable in cables]})
+
+
+class WirelessSearchView(APIView):
+    """
+    Wireless links for the editor's route picker and the "Route of" field,
+    described by both ends: GET ?q=<words>&limit=<n> (default 50)
+    &near=<app.model:id> (twice: the objects a link is drawn between; links
+    between them come first). Read only; lists only the links the user may view.
+    """
+    permission_classes = [IsAuthenticatedOrLoginNotRequired]
+
+    def get(self, request):
+        links = wireless_search.search(
+            WirelessLink.objects.restrict(request.user, 'view'), request.query_params.get('q', ''),
+            wireless_search.parse_near(request.query_params.getlist('near')),
+        )[:_limit(request)]
+        return Response({'results': [wireless_search.describe(link) for link in links]})

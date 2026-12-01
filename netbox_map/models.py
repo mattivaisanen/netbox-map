@@ -37,12 +37,14 @@ MAP_SCOPE_TYPES = LOCATION_SCOPE_TYPES  # region, site group, site, location
 
 # What a line on a map can be the route of.
 ROUTE_TYPES = (
-    models.Q(app_label='dcim', model__in=('cable', 'cablebundle')) | models.Q(app_label='circuits', model='circuit')
+    models.Q(app_label='dcim', model__in=('cable', 'cablebundle'))
+    | models.Q(app_label='circuits', model='circuit')
+    | models.Q(app_label='wireless', model='wirelesslink')
 )
 # The map's own parts can't be markers.
 MAP_PARTS = ('mapmarker', 'mapoverlay', 'mapshape')
 
-ROUTE_MODELS = (('dcim', 'cable'), ('dcim', 'cablebundle'), ('circuits', 'circuit'))
+ROUTE_MODELS = (('dcim', 'cable'), ('dcim', 'cablebundle'), ('circuits', 'circuit'), ('wireless', 'wirelesslink'))
 
 
 def number_pair(value):
@@ -326,7 +328,7 @@ class MapShape(ChangeLoggedModel):
         to=Map, verbose_name=_('opens map'), on_delete=models.SET_NULL, related_name='+', blank=True, null=True,
         help_text=_('Clicking the shape opens this map, such as a building outline opening its floor plan.'),
     )
-    # A line can be the route of a cable, a cable bundle or a circuit.
+    # A line can be the route of a cable, a cable bundle, a circuit or a wireless link.
     object_type = models.ForeignKey(
         to='contenttypes.ContentType', on_delete=models.PROTECT, related_name='+',
         limit_choices_to=ROUTE_TYPES, blank=True, null=True,
@@ -390,9 +392,11 @@ class MapShape(ChangeLoggedModel):
             raise ValidationError({'object': _('Choose both the type and the object, or neither.')})
         if self.object_type_id:
             if self.kind != ShapeKindChoices.LINE:
-                raise ValidationError({'object': _('Only a line can be the route of a cable or circuit.')})
+                raise ValidationError({'object': _('Only a line can be a route.')})
             if (self.object_type.app_label, self.object_type.model) not in ROUTE_MODELS:
-                raise ValidationError({'object': _('A line can be the route of a cable, cable bundle or circuit.')})
+                raise ValidationError({'object': _(
+                    'A line can be the route of a cable, cable bundle, circuit or wireless link.'
+                )})
         if self.label_position is not None and not number_pair(self.label_position):
             raise ValidationError({'label_position': _('A label position is [x, y].')})
         if self.smooth:

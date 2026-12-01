@@ -55,10 +55,11 @@ corner shows or hides it) has:
   few meters apart. **Reset** puts it back. Saved for this map, for
   everyone.
 - **Show:** switches to hide devices, racks, map links, labels, cables,
-  areas, lines, circles or images.
+  wireless links, areas, lines, circles or images.
 - **Maps:** submaps and the maps this one links to.
-- **Racks**, **Devices** and **Cables and circuits:** what is on the map.
-  Cables show their label followed by both ends.
+- **Racks**, **Devices**, **Cables and circuits** and **Wireless links:**
+  what is on the map. Cables show their label followed by both ends,
+  wireless links their SSID followed by both ends.
   Click a name to zoom to it on the map, or the icon next to it to open its
   page. Long lists get a filter box.
 
@@ -80,6 +81,7 @@ it off. Everything is saved as you go.
 | Draw straight across or up and down | A piece that is nearly straight across or up and down snaps to it, and an orange guide shows what it lines up with. Hold Shift to always snap, Alt to never snap. This also works when moving a shape's points, where a point can line up with the point before it one way and the point after it the other way, for neat corners. |
 | Draw a circle | **Circle**, click the center, then a point on the edge. |
 | Draw a cable route | **Cable**, click the points along the route, **Finish**, then pick the cable, cable bundle or circuit it belongs to. Cables are listed by both ends (device and port) with their label, site and rack; type device, port, site or rack names to narrow the list, or pick a type of end (such as front ports or rear ports) under the search box. When the route starts and ends on markers (such as two racks), cables already running between them are listed first, marked **Suggested**. |
+| Draw a wireless link | **Wireless**, click the device or rack marker at one end, then the one at the other end, **Finish**, then pick the wireless link. Links are listed by both ends (device and interface) with their SSID, site and rack. Links already running between the two markers are listed first, marked **Suggested**. The line is drawn dotted, in the link's status color, and stays straight as drawn: it does not join the lanes of cables between the same markers. |
 | Add a junction | **Junction**, then click the spot. A junction is a point lines run through, such as a manhole, cable well or pole. |
 | Attach a line to something | While drawing a line or cable, click on a marker or junction (a ring shows it snaps), or on the edge of an area or circle. This works for every point, not just the ends: a cable drawn through a junction runs through it. Attached points follow when the marker or junction moves. |
 | Jump to a place (world maps) | Type a city, an address, or a latitude and longitude such as `48.85, 2.35` in the box at the top right, then Enter. When several places match, pick one from the list. |
@@ -208,13 +210,13 @@ Lines that run along the same way for part of their route, or so close
 that they would cover each other on the screen, are also drawn side by
 side there, and go back to their own place where they part. Each takes
 the lane on the side it comes from or turns off to, so they don't cross,
-and keeps it to its next corner. Cables only make room for cables, and
-plain lines for plain lines. This depends
+and keeps it to its next corner. Cables only make room for cables,
+wireless links for wireless links, and plain lines for plain lines. This depends
 on the zoom: lines apart when zoomed in can share a lane when zoomed out.
 Nothing is saved; only the drawing changes.
 
-**Route of** (lines only) ties the line to a cable, cable bundle or
-circuit. The line then shows that object's card and colors. When the
+**Route of** (lines only) ties the line to a cable, cable bundle,
+circuit or wireless link. The line then shows that object's card and colors. When the
 object is deleted from NetBox, the line stays as a plain line.
 
 **Opens map** (areas, circles and junctions) makes the shape a link: clicking it opens that map, the same

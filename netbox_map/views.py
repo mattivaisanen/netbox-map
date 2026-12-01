@@ -312,7 +312,7 @@ class MarkerCardView(ConditionalLoginRequiredMixin, View):
 
 
 class ShapeCardView(ConditionalLoginRequiredMixin, View):
-    """The card of a line drawn as a cable's, cable bundle's or circuit's route."""
+    """The card of a line drawn as a route: a cable, cable bundle, circuit or wireless link."""
 
     def get(self, request, pk):
         shape = get_object_or_404(MapShape.objects.restrict(request.user, 'view'), pk=pk)

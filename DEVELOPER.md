@@ -26,6 +26,7 @@ How the plugin is put together, and why.
 | `strings.py` | The text `map.js` and `export.js` show, translated by Django and passed to the page. |
 | `viewer.py` | Builds the JSON a map page hands to `map.js`: overlays, markers (with status color and icon), shapes, the user's rights and the API addresses. |
 | `cable_search.py` | The route picker's cable search: matches and describes cables by both ends. |
+| `wireless_search.py` | The same for wireless links: matches and describes them by both ends' devices and interfaces. |
 | `cards.py` | The card shown when the mouse rests on a marker or cable route: which fields, and how each value is shown. |
 | `assets.py`, `assets/` | Leaflet, MapLibre GL, `map.js`, `export.js` and `map.css`, served by the plugin itself. |
 | `assets/map.js` | Draws a map and runs the editor. |
@@ -211,7 +212,7 @@ out). The page embeds it with `json_script` and calls
 (embedded maps have none) from the same page data: `place` (parent maps,
 then the scope and its site), `submaps`, the markers and shapes. Every
 drawn layer gets a category (`markerCategory()`, shape kind, `cable` for
-routes, `image`); the **Show** switches add and remove whole categories
+routes, `wireless` for wireless links, `image`); the **Show** switches add and remove whole categories
 from the map.
 
 Clicking an item zooms to it (`focus()`: world maps to `FOCUS_ZOOM`, a
@@ -385,6 +386,30 @@ subfield's widget, so check it when NetBox changes that field. A deleted cable l
 (`signals.object_deleted`). Lines are drawn in their own color when it
 isn't the default (`DEFAULT_COLOR`), else the cable's color, else with an
 `nbm-route-<status color>` class whose CSS uses NetBox's color variables.
+
+## Wireless links
+
+A wireless link is a route like a cable (`ROUTE_TYPES` includes
+`wireless.wirelesslink`; migration 0003 only changes the choices of
+`MapShape.object_type`). **Wireless** in the editor draws a line that keeps
+its points as clicked (no `adoptPaths()`: the link goes through the air,
+not along the cables' way), then `pickRoute()` opens the wireless search
+at once (`WIRELESS_KINDS`, one kind, so no choice and no **Back**). The
+search is `api/plugins/map/wireless-search/` (`wireless_search.py`): words
+match the SSID, description, or either interface's name, device, rack,
+location or site; `?near=` ranks links between both markers first, matched
+on the link's cached `_interface_a_device`/`_interface_b_device` (and their
+rack, location or site), in either direction. Names, cards and the
+**Route of** field work as for cables (`route_name()`, `card_context()`,
+`RouteChoiceField.SEARCHES`); the card shows `distance` with its unit.
+
+In `map.js`, shapes with `wireless` (set by `viewer._shape()`) are drawn
+with `dots()` (round caps on almost zero-length dashes), at half opacity
+instead of dashed under a higher area, in `default_colors.wireless` or
+their status color. In `assignLanes()` their group key gets `|wireless`,
+so links between the same two anchors share lanes with each other but not
+with cables, and are never bundled; in `assignCorridors()` their
+`track.route` is `'wireless'`, so they only make room for each other.
 
 ## Assets without collectstatic
 

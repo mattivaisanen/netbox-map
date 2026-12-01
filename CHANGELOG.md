@@ -4,6 +4,16 @@
 
 New:
 
+- Wireless links can be drawn on maps. **Wireless** in the editor draws a
+  line between two markers, then lists NetBox's wireless links by both
+  ends (device and interface) with their SSID, site and rack; links
+  between the two markers come first, marked **Suggested**. Wireless
+  links are drawn dotted and straight, in their status color (or the new
+  `wireless` default color), and keep apart from cable lanes. They show a
+  card with both ends, status, SSID and distance, are listed in the side
+  panel under **Wireless links** with their own **Show** switch, and glow
+  when picked there. The **Route of** field of a line can also be a
+  wireless link.
 - Picking a device, rack or cable in the map's side panel makes it glow
   the same way **Show on map** does, until something else is picked or
   the map is clicked. The map zooms in less, so what is around it stays

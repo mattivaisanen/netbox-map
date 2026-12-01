@@ -92,6 +92,7 @@ choice:
 | Rack | status, role, location, height; plus the elevation and the devices in it |
 | Cable | status, type, length; both ends are always the title, the label under it |
 | Circuit | status, provider, type |
+| Wireless link | status, SSID, distance; both ends are always the title, the SSID under it |
 | Anything else | status, description |
 
 ```python
@@ -113,6 +114,7 @@ PLUGINS_CONFIG = {
 |---|---|
 | `device`, `rack`, `object` | Markers of devices, racks and other objects without a color of their own, instead of their status color. |
 | `cable` | Cable routes without a color of their own whose cable has no color, instead of their status color. |
+| `wireless` | Wireless links without a color of their own, instead of their status color. |
 | `line`, `area`, `circle`, `junction` | Shapes still in the color new shapes get (`#2196f3`). |
 
 Changing a setting recolors everything that has no color of its own.
