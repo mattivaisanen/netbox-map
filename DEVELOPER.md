@@ -34,6 +34,7 @@ How the plugin is put together, and why.
 | `assets/export.js` | Saves a map as PNG, SVG or PDF (the download button). |
 | `template_content.py` | **Show on map**, assigned maps on region/site/location pages, the rack's maps on rack pages. |
 | `templatetags/netbox_map.py` | `{% map_asset %}`: an asset's address with the plugin version; `{% map_strings %}`: the scripts' text. |
+| `edit_session.py` | **Discard** in the editor: a copy of the map kept in the user's session, put back on request. |
 | `signals.py` | Removes markers of deleted objects, clears the assignment of maps whose region/site/location was deleted, deletes overlay files. |
 | `views.py`, `forms.py`, `filtersets.py`, `tables.py`, `urls.py`, `navigation.py`, `search.py`, `api/` | Standard NetBox UI and REST API. |
 | `management/commands/prepare_map_uninstall.py` | Removes NetBox rows about maps that would break NetBox pages once the plugin is gone. |
@@ -506,6 +507,36 @@ CSRF cookie is HttpOnly, so the token comes in the page data.
 - **Add marker** sends the user to the normal marker form with `map`, `x`
   and `y` filled in (NetBox fills form fields from the query string), so
   picking any object type works the same as everywhere else in NetBox.
+
+### Discard
+
+The editor saves every change straight away, so Discard can't just drop
+unsaved work. Instead (`edit_session.py`):
+
+- **Edit map** links to `?edit=start`. `MapView.get()` serializes the map's
+  markers, shapes and overlays (Django's JSON serializer) and the map's
+  editor fields (start view, rotation, layer offsets) into the user's
+  session, then redirects to `?edit=1`, so a reload keeps the copy. A page
+  opened straight at `?edit=1` with no copy starts one. The session is
+  NetBox's own storage: no table or migration is added.
+- **Done** and **Discard** post to `maps/<id>/edit-end/`
+  (`MapEditEndView`). Done drops the copy; Discard puts it back.
+- Only parts this user created, changed or deleted after the copy was made
+  are touched, found in NetBox's change log (`ObjectChange` by user, type,
+  ID and time). Parts added are deleted, parts deleted are saved again
+  with their old ID, changed parts get their old fields back. All through
+  normal saves, so the change log records the discard and the usual
+  signals run. Markers go back before shapes: a marker that moves back
+  drags attached lines along, and the lines' own copies then win.
+- Each step checks the user's permission on that object; anything not
+  allowed is counted and reported as a warning.
+- Overlay files are deleted with their overlay or when replaced
+  (`signals.py`). An overlay whose old file is gone keeps its current
+  image, or isn't brought back if it was deleted.
+- `map.js` sets `savedChanges` on any non-GET API call, and the server
+  marks the button `data-nbm-changed` when the change log shows changes
+  from earlier pages of the same edit session. Either one makes Discard
+  ask before going ahead.
 
 ## Other pages
 

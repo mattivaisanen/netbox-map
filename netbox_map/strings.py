@@ -55,6 +55,7 @@ TEXTS = (
     gettext_noop('Filter'),
     gettext_noop('Show or hide the side panel'),
     gettext_noop('Delete this shape?'),
+    gettext_noop('Throw away all changes made since you started editing?'),
     gettext_noop('The map now opens at this view.'),
     gettext_noop('The map now opens fitted to everything on it.'),
     gettext_noop('Press Esc to cancel.'),

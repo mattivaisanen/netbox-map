@@ -19,11 +19,20 @@
           {% endif %}
           {% if can_edit %}
             {% if editing %}
-              <a href="{{ object.get_absolute_url }}" class="btn btn-success btn-sm">
-                <i class="mdi mdi-check" aria-hidden="true"></i> {% trans "Done" %}
-              </a>
+              {# Done keeps the changes (they are already saved), Discard puts the map back as it was. #}
+              <form method="post" action="{% url 'plugins:netbox_map:map_edit_end' pk=object.pk %}" class="d-inline">
+                {% csrf_token %}
+                <button type="submit" name="discard" value="1" class="btn btn-outline-danger btn-sm" data-nbm-discard
+                        {% if edit_changed %}data-nbm-changed{% endif %}
+                        title="{% trans 'Throw away the changes made since you started editing' %}">
+                  <i class="mdi mdi-undo-variant" aria-hidden="true"></i> {% trans "Discard" %}
+                </button>
+                <button type="submit" class="btn btn-success btn-sm">
+                  <i class="mdi mdi-check" aria-hidden="true"></i> {% trans "Done" %}
+                </button>
+              </form>
             {% else %}
-              <a href="?edit=1" class="btn btn-ghost-primary btn-sm">
+              <a href="?edit=start" class="btn btn-ghost-primary btn-sm">
                 <i class="mdi mdi-pencil" aria-hidden="true"></i> {% trans "Edit map" %}
               </a>
             {% endif %}

@@ -47,9 +47,13 @@
   // The `default_colors` setting, {kind: '#rrggbb'}; also set by render().
   var defaultColors = {};
 
+  // True once this page has saved a change; Discard then asks first.
+  var savedChanges = false;
+
   // One REST API call with the user's session. Resolves with the JSON
   // answer, rejects with NetBox's error text.
   function api(method, url, body) {
+    if (method !== 'GET') { savedChanges = true; }
     return fetch(url, {
       method: method,
       credentials: 'same-origin',
@@ -2731,6 +2735,19 @@
     }
 
     if (data.can.add_marker) { startContextMenu(state); }
+
+    // Discard (next to Done) puts the map back as it was when editing
+    // started. Ask first when anything was saved, on this page or on an
+    // earlier one in the same edit session (data-nbm-changed, from the server).
+    var discard = document.querySelector('[data-nbm-discard]');
+    if (discard) {
+      discard.addEventListener('click', function (click) {
+        var changed = savedChanges || discard.hasAttribute('data-nbm-changed');
+        if (changed && !window.confirm(t('Throw away all changes made since you started editing?'))) {
+          click.preventDefault();
+        }
+      });
+    }
 
     if (!toolbar) { return; }
 

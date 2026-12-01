@@ -14,6 +14,9 @@ New:
   panel under **Wireless links** with their own **Show** switch, and are
   marked with moving stripes when picked there. The **Route of** field of
   a line can also be a wireless link.
+- **Discard** next to **Done** in the map editor puts the map back as it
+  was when you clicked **Edit map**, and asks first if anything changed.
+  Only your own changes are undone. A deleted image can't be brought back.
 - Picking a device, rack or cable in the map's side panel marks it until
   something else is picked or the map is clicked: a device or rack gets
   the **Show on map** ring, a cable white stripes moving along a dark
