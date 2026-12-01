@@ -181,7 +181,8 @@ SEARCHABLE = {
     'rack': ('dcim.rack', 'dcim-api:rack-list', 'dcim.view_rack'),
     'map': ('netbox_map.map', 'plugins-api:netbox_map-api:map-list', 'netbox_map.view_map'),
     # What a drawn cable route can be tied to.
-    'cable': ('dcim.cable', 'dcim-api:cable-list', 'dcim.view_cable'),
+    # Cables are searched by both ends, not by label alone (cable_search.py).
+    'cable': ('dcim.cable', 'plugins-api:netbox_map-api:cable_search', 'dcim.view_cable'),
     'cablebundle': ('dcim.cablebundle', 'dcim-api:cablebundle-list', 'dcim.view_cablebundle'),
     'circuit': ('circuits.circuit', 'circuits-api:circuit-list', 'circuits.view_circuit'),
 }

@@ -9,7 +9,7 @@ from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from dcim.models import CableBundle, Device, Rack
+from dcim.models import Cable, CableBundle, Device, FrontPort, Interface, Rack
 from netbox.plugins import get_plugin_config
 
 from ..models import Map, MapMarker, MapOverlay, MapShape
@@ -65,6 +65,27 @@ class APITests(TestCase):
             'map': map_.pk, 'object_type': 'netbox_map.mapshape', 'object_id': 1, 'x': 0, 'y': 0,
         }, format='json')
         self.assertEqual(response.status_code, 400, response.content)
+
+
+    def test_cable_search_tells_same_label_cables_apart(self):
+        # Two cables both labelled "24", on different patch panels.
+        switch = make_device('sw01')
+        panels = {}
+        for name in ('pp-north', 'pp-south'):
+            panel = make_device(name)
+            panels[name] = FrontPort.objects.create(device=panel, name='24', type='8p8c')
+        for i, name in enumerate(panels):
+            port = Interface.objects.create(device=switch, name=f'Gi1/0/{i + 1}', type='1000base-t')
+            Cable(label='24', a_terminations=[port], b_terminations=[panels[name]]).save()
+
+        url = reverse('plugins-api:netbox_map-api:cable_search')
+        found = self.client.get(url, {'q': '24 south'}).json()['results']
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0]['display'], 'sw01 Gi1/0/2 \u2194 pp-south 24')
+        self.assertEqual(found[0]['detail'], 'Cable 24 \u00b7 Site A')
+        # Port names are searched too, and every cable shows its ends.
+        self.assertEqual(len(self.client.get(url, {'q': 'Gi1/0/1'}).json()['results']), 1)
+        self.assertEqual(len(self.client.get(url, {'q': '24'}).json()['results']), 2)
 
 
 class ScriptTextTests(TestCase):

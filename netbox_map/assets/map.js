@@ -2720,6 +2720,8 @@
   // A search box over one of data.search's sources (NetBox's REST API),
   // listing matches. Objects for which taken('app.model:id') is true are
   // shown but can't be picked; pick(object, type) gets the chosen one.
+  // An object's `detail`, when the source gives one (the cable search
+  // does: cable name and where its ends are), shows as a second line.
   function searchList(box, source, what, taken, pick) {
     box.innerHTML = '<input type="search" class="form-control form-control-sm" placeholder="' + escapeHtml(what) + '">' +
       '<div class="nbm-results list-group list-group-flush mt-1"></div>';
@@ -2738,6 +2740,12 @@
           item.className = 'list-group-item list-group-item-action py-1 px-2';
           item.disabled = placed;
           item.textContent = placed ? t('{name} (on this map)', { name: obj.display }) : obj.display;
+          if (obj.detail) {
+            var detail = document.createElement('div');
+            detail.className = 'small text-secondary';
+            detail.textContent = obj.detail;
+            item.appendChild(detail);
+          }
           item.addEventListener('click', function () { pick(obj, source.type); });
           results.appendChild(item);
         });

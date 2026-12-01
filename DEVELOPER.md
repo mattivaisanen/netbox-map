@@ -25,6 +25,7 @@ How the plugin is put together, and why.
 | `images.py` | Overlay file checks: allowed types, unsafe SVG content, and reading the pixel size. |
 | `strings.py` | The text `map.js` and `export.js` show, translated by Django and passed to the page. |
 | `viewer.py` | Builds the JSON a map page hands to `map.js`: overlays, markers (with status color and icon), shapes, the user's rights and the API addresses. |
+| `cable_search.py` | The route picker's cable search: matches and describes cables by both ends. |
 | `cards.py` | The card shown when the mouse rests on a marker or cable route: which fields, and how each value is shown. |
 | `assets.py`, `assets/` | Leaflet, MapLibre GL, `map.js`, `export.js` and `map.css`, served by the plugin itself. |
 | `assets/map.js` | Draws a map and runs the editor. |
@@ -298,7 +299,16 @@ A route is a `MapShape` line with a generic relation (`object`) limited to
 cables, cable bundles and circuits (`ROUTE_TYPES`). **Cable** in the editor
 draws a line, then `pickRoute()` searches the three types through the REST
 API; **Back** (`backButton()`) returns to the choice of type with the
-drawn line kept. A deleted cable leaves its line in place without the relation
+drawn line kept. Cables are not searched through NetBox's cable list,
+which shows and matches only the label (often just a port number), but
+through the plugin's read-only `api/plugins/map/cable-search/`
+(`cable_search.py`): each result reads "device port ↔ device port" with
+the label and sites/racks below it, and every word of the query must match
+the label, description, or an end's device, port, rack, location, site or
+circuit ID. Ends are matched through `CableTermination` and its cached
+`_device`/`_rack`/`_location`/`_site`; port names through a subquery per
+named port model (`NAMED_ENDS`). Results are restricted to cables the
+user may view. A deleted cable leaves its line in place without the relation
 (`signals.object_deleted`). Lines are drawn in their own color when it
 isn't the default (`DEFAULT_COLOR`), else the cable's color, else with an
 `nbm-route-<status color>` class whose CSS uses NetBox's color variables.

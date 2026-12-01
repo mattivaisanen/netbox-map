@@ -4,6 +4,10 @@
 
 New:
 
+- The cable list when drawing a cable route shows what each cable connects:
+  device and port on both ends, the cable's label and the site and rack.
+  Search matches all of these, so "sw01 24" finds cable 24 on sw01 even
+  when every patch panel has cables labelled 1 to 48.
 - Device health dots: a small green, orange or red dot on device markers,
   from how old a value on the device is (a number such as minutes since
   last contact, or a date and time). Pick the field, unit, limits and
