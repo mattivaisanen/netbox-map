@@ -1095,7 +1095,7 @@
   // and stop running alongside it. Along each piece the tracks there are
   // ordered across the way, the lowest track first on ties, and spread out
   // LANE px apart around where they are now. Where a line changes lane it
-  // moves over in a short slant. Past BUNDLE_AT lanes nothing is moved.
+  // moves over in a gentle slant. Past BUNDLE_AT lanes nothing is moved.
   //
 
   // Lines closer than this (pixels) and nearly parallel run side by side.
@@ -1120,6 +1120,10 @@
           entry: entry, span: span, latlngs: spanPath(entry, span),
           members: span.group ? state.groups[span.group] : [{ entry: entry, span: span }],
           width: span.bundled ? 2 : (span.group ? state.groups[span.group].length : 1),
+          // Cable routes share lanes with cable routes, plain lines with
+          // plain lines: a cable is not pushed aside by a road or an outline
+          // drawn next to it.
+          route: !!entry.data.object,
         });
       });
     });
@@ -1159,7 +1163,7 @@
             // Each pair once, though they share many cells.
             if (u.track === s.track || u.seenBy === s) { return; }
             u.seenBy = s;
-            if (sameLines(track, tracks[u.track])) { return; }
+            if (track.route !== tracks[u.track].route || sameLines(track, tracks[u.track])) { return; }
             var near = alongside(s, u);
             if (near) {
               s.near.push(near);
@@ -1178,15 +1182,24 @@
       track.segments.forEach(function (s) {
         if (!s) { return; }
         var cuts = s.cuts.sort(function (x, y) { return x - y; }).filter(function (c, k, all) { return k === 0 || c !== all[k - 1]; });
+        var pieces = [];
         for (var k = 0; k < cuts.length - 1; k++) {
-          var offset = pieceOffset(tracks, ti, s, (cuts[k] + cuts[k + 1]) / 2);
-          if (offset) { moved = true; }
-          // Inside a segment, a new point only where the offset changes.
-          if (k === 0 || offset !== offsets[offsets.length - 1]) {
-            points.push(along(s.a, s.b, cuts[k]));
-            offsets.push(offset);
-          }
+          pieces.push({ from: cuts[k], offset: pieceOffset(tracks, ti, s, (cuts[k] + cuts[k + 1]) / 2) });
         }
+        // Where the segment is moved over by one amount only, all of it
+        // is: a line that runs on straight after another leaves it keeps
+        // its lane to its next corner, which takes up the change, instead
+        // of bending back in the middle of a straight run.
+        var amounts = pieces.map(function (p) { return p.offset; }).filter(function (o, k, all) { return o && all.indexOf(o) === k; });
+        if (amounts.length === 1) { pieces = [{ from: 0, offset: amounts[0] }]; }
+        pieces.forEach(function (piece, k) {
+          if (piece.offset) { moved = true; }
+          // Inside a segment, a new point only where the offset changes.
+          if (k === 0 || piece.offset !== offsets[offsets.length - 1]) {
+            points.push(along(s.a, s.b, piece.from));
+            offsets.push(piece.offset);
+          }
+        });
       });
       if (!moved) { return; }
       points.push(track.points[track.points.length - 1]);
@@ -1299,7 +1312,8 @@
       if (h.track === ti) { mine = middle + (used + w / 2 - width / 2) * LANE; }
       used += w;
     });
-    return Math.round(mine * turn * 10) / 10;
+    // A move under a pixel isn't worth a bend.
+    return Math.abs(mine) < 1 ? 0 : Math.round(mine * turn * 10) / 10;
   }
 
   // Which side of the way (through q, heading `way`, a unit vector) a line
@@ -1319,9 +1333,13 @@
     return ahead + behind;
   }
 
+  // Half the length (pixels) of the slant where a line changes lane: long
+  // enough to read as a gentle shift, not a bend.
+  var SLANT = 3 * LANE;
+
   // Pixel points moved sideways, each piece (points[i] to points[i + 1])
   // by its own offsets[i] to its left. Corners are mitred; where the offset
-  // changes on a straight run the line slants over within a few pixels.
+  // changes on a straight run the line slants over (SLANT).
   function shiftedPoints(points, offsets) {
     var out = [];
     var n = points.length;
@@ -1350,7 +1368,7 @@
           out.push(moved(v, before, da, 0));
         } else {
           // A short slant from one lane to the other around this point.
-          var slant = Math.min(LANE, before.length / 3, after.length / 3);
+          var slant = Math.min(SLANT, before.length / 3, after.length / 3);
           out.push(moved(v, before, da, -slant));
           out.push(moved(v, after, db, slant));
         }
