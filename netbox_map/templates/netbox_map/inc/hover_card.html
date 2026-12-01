@@ -7,6 +7,9 @@
       <div class="text-secondary small">{{ type }}</div>
     </div>
   </div>
+  {% if description %}
+    <div class="px-3 py-2 border-bottom small nbm-card-description">{{ description }}</div>
+  {% endif %}
   {% if elevation_url %}
     {# Racks: the elevation on the left; details above the rack's devices on the right. #}
     <div class="d-flex">

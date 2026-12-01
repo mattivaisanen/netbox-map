@@ -87,6 +87,14 @@ def _sees(obj, user, visible):
     return (type(obj), obj.pk) in visible
 
 
+def describe(part, obj=None):
+    """
+    The description of a marker or shape: its own, else that of its object
+    (a marker's device, a line's cable, ...), else ''.
+    """
+    return part.description or (getattr(obj, 'description', '') or '' if obj is not None else '')
+
+
 def _marker(marker, user, visible=None, health_config=None):
     """
     One marker for the browser, or None when the user may not see its object.
@@ -104,6 +112,8 @@ def _marker(marker, user, visible=None, health_config=None):
         'x': marker.x,
         'y': marker.y,
         'label': str(marker),
+        # Shown when the mouse rests on the marker.
+        'description': describe(marker, obj),
         'label_offset': marker.label_offset,
         'type': str(marker.object_type.name).title() if marker.object_type_id else '',
         'url': obj.get_absolute_url() if obj is not None and hasattr(obj, 'get_absolute_url') else None,
@@ -154,6 +164,8 @@ def _shape(shape, user, visible=None):
         'id': shape.pk,
         'kind': shape.kind,
         'label': shape.label,
+        # Shown when the mouse rests on the shape.
+        'description': describe(shape, route),
         'color': f'#{shape.color}',
         'points': shape.points,
         'radius': shape.radius,
