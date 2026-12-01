@@ -31,7 +31,10 @@ as a PNG, SVG or PDF file, exactly as it is shown.
   areas, and junctions (manholes, cable wells, poles) that cables run
   through.
 - **Cable routes:** lines tied to a NetBox cable, cable bundle or circuit,
-  showing where it runs. An area can open another map, so clicking a building
+  showing where it runs. Cables that share part of their way are drawn
+  side by side instead of on top of each other.
+- **Descriptions:** markers and shapes can have a description, shown when
+  the mouse rests on them. An area can open another map, so clicking a building
   outline takes you to the building.
 
 The same object can be on several maps, for example on a building overview

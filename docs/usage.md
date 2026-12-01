@@ -13,7 +13,9 @@ The button under them goes back to the start view.
   name below it. Racks are square, links to other maps are diamonds, and
   everything else is round.
 - Rest the mouse on a marker, or on a cable route, to see a card with the
-  object's details. Move the mouse onto the card to click its links. A
+  object's details and its description. Labels, lines, areas and circles
+  with a description show it the same way. Move the mouse onto the card to
+  click its links. A
   rack's card shows its front elevation next to its details and the
   devices in it. Which details show is set in the
   [configuration](configuration.md).
@@ -73,6 +75,7 @@ it off. Everything is saved as you go.
 | Put a marker that has no position yet on the map | Click its name under **Not on the map yet**, then click the spot. |
 | Add any other object | **Add marker**, click the spot, then pick the object in the form. |
 | Draw a line or an area | **Line** or **Area**, click the points, then **Finish** or double-click the last point. A dashed line shows where the next click goes. **Undo** (or Backspace) removes the last point. |
+| Draw straight across or up and down | A piece that is nearly straight across or up and down snaps to it, and an orange guide shows what it lines up with. Hold Shift to always snap, Alt to never snap. This also works when moving a shape's points, where a point can line up with the point before it one way and the point after it the other way, for neat corners. |
 | Draw a circle | **Circle**, click the center, then a point on the edge. |
 | Draw a cable route | **Cable**, click the points along the route, **Finish**, then pick the cable, cable bundle or circuit it belongs to. |
 | Add a junction | **Junction**, then click the spot. A junction is a point lines run through, such as a manhole, cable well or pole. |
@@ -160,6 +163,8 @@ A marker is one NetBox object at a point on the map, or a text label:
   and then the object. A marker for another map opens that map.
 - **Label:** shown instead of the object's name. A marker with no object
   needs one.
+- **Description:** shown when the mouse rests on the marker. Empty: the
+  object's own description.
 - **Icon** and **Color:** optional. The icon is a
   [Material Design Icons](https://pictogrammers.com/library/mdi/) name
   without the `mdi-` prefix.
@@ -179,7 +184,9 @@ is deleted from NetBox, its markers are removed from every map.
 A shape is a **line**, an **area**, a **circle** or a **junction**, with an
 optional label and a color. A junction is a point that lines run through,
 such as a manhole, cable well or pole. Shapes are drawn and reshaped on the map itself; the shape's
-form only changes its label, color, link and (for a circle) radius.
+form only changes its label, description, color, link and (for a circle) radius.
+The description shows when the mouse rests on the shape; a cable route
+with none shows its cable's.
 
 A label on an area or circle is always shown, in its middle until it is
 dragged elsewhere in the editor.
@@ -194,6 +201,12 @@ junction, and its first and last points also to an area or circle, by
 clicking on it while drawing. Between two attached points, lines attached
 to the same two things are drawn side by side instead of on top of each
 other. This is only on the map: nothing is connected in NetBox.
+
+Lines that run along the same way for part of their route, or so close
+that they would cover each other on the screen, are also drawn side by
+side there, and go back to their own place where they part. This depends
+on the zoom: lines apart when zoomed in can share a lane when zoomed out.
+Nothing is saved; only the drawing changes.
 
 **Route of** (lines only) ties the line to a cable, cable bundle or
 circuit. The line then shows that object's card and colors. When the

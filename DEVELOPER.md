@@ -288,6 +288,39 @@ Reshaping keeps `smooth` in step (`shiftIndexes()`), and `shareSpans()`
 copies a reshaped line's points and curves between two anchors to the
 other lines there; `adoptPaths()` does the same for a newly drawn line.
 
+**Corridors:** lines that run close together without sharing two anchors
+are spread out by `assignCorridors()`, in pixels at the current zoom,
+again after every `moveend`. Each span (or each anchor group, as one
+"track" as wide as its lanes) is split into segments, filed in a 64 px
+grid (`cellsOf()`, only within a screen of the view, as zoomed-in lines
+are millions of pixels long). `alongside()` finds segments that are nearly
+parallel (sine < 0.2) and within `LANE` px over a shared stretch; each
+segment is cut where others join or leave it, and `pieceOffset()` orders
+the tracks across the way (ties by track number, measured in the lowest
+track's direction, so every track agrees) and spreads them `LANE` px apart
+around where they are. `shiftedPoints()` turns the per-piece offsets into
+a path with mitred corners and short slants at lane changes; the result
+goes in `span.shifted` (as latlngs) and is drawn and highlighted instead
+of the span's own path, with the group lanes of `OffsetLine` on top. Past
+`BUNDLE_AT` lanes nothing moves. A line being dragged drops its corridors
+until the next full redraw. Nothing here is saved.
+
+**Straight pieces:** `alignPoint()` snaps a point being drawn or dragged
+so the piece to a neighbor is exactly horizontal or vertical on the
+screen (so it follows a turned map), when within `ALIGN_PIXELS` or
+`ALIGN_SLOPE` of it; x and y snap separately, each to the nearest
+neighbor. Shift forces it, Alt turns it off; Leaflet's Shift-drag box zoom
+is off while drawing. On a map that isn't turned the neighbor's own
+coordinate is used, so points line up exactly. Anchors (`snapTarget()`)
+win over it.
+
+**Descriptions:** `MapMarker.description` and `MapShape.description`
+(migration 0002). `viewer.describe()` falls back to the object's own
+description. Rendered cards (`cards.card_context(description=...)`) show
+it under the name and drop a description row that says the same; labels,
+plain lines, areas, circles and junctions get a card built in `map.js`
+(`listCard()`).
+
 Panes, bottom up: images (overlay pane), `nbmAreas`, `nbmHalo` (the light
 behind hovered lines), `nbmLines`, `nbmJunctions`, markers, `nbmLabels`. Lines above
 areas also get the mouse first.

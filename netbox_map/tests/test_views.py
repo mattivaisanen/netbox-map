@@ -218,6 +218,31 @@ class MapViewTests(TestCase):
         self.assertTrue(data['backgrounds'])
         self.assertTrue(all(layer.get('url') for layer in data['backgrounds']))
 
+    def test_descriptions_on_hover(self):
+        device = make_device()
+        device.description = 'Core switch'
+        device.save()
+        map_ = make_map()
+        marker = MapMarker.objects.create(map=map_, object=device, x=1, y=2)
+        label = MapMarker.objects.create(map=map_, label='Door', description='Key in box 4', x=3, y=4)
+        area = MapShape.objects.create(map=map_, kind='area', points=[[0, 0], [1, 0], [1, 1]], description='Hall B')
+
+        def card(marker):
+            return self.client.get(reverse('plugins:netbox_map:marker_card', args=[marker.pk]))
+
+        # No description of its own: the object's, under the name.
+        self.assertContains(card(marker), 'nbm-card-description')
+        self.assertContains(card(marker), 'Core switch')
+        # Its own description wins.
+        marker.description = 'Behind the door'
+        marker.save()
+        self.assertContains(card(marker), 'Behind the door')
+        # Labels and shapes have theirs in the map's data (map.js shows them).
+        data = self.client.get(map_.get_absolute_url()).context['map_data']
+        descriptions = {m['label']: m['description'] for m in data['markers']}
+        self.assertEqual(descriptions['Door'], label.description)
+        self.assertEqual(data['shapes'][0]['description'], area.description)
+
     def test_marker_data_for_the_editor(self):
         device = make_device()
         marker = MapMarker.objects.create(map=make_map(), object=device, x=1, y=2)

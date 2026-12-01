@@ -59,8 +59,8 @@ class MapMarkerTable(NetBoxTable):
 
     class Meta(NetBoxTable.Meta):
         model = MapMarker
-        fields = ('pk', 'id', 'marker', 'map', 'object_type', 'object', 'label', 'icon', 'color', 'x', 'y',
-                  'placed', 'created', 'last_updated')
+        fields = ('pk', 'id', 'marker', 'map', 'object_type', 'object', 'label', 'description', 'icon', 'color',
+                  'x', 'y', 'placed', 'created', 'last_updated')
         default_columns = ('pk', 'marker', 'map', 'object_type', 'object', 'placed')
 
     def render_marker(self, record):
@@ -77,7 +77,8 @@ class MapShapeTable(NetBoxTable):
 
     class Meta(NetBoxTable.Meta):
         model = MapShape
-        fields = ('pk', 'id', 'shape', 'map', 'kind', 'label', 'color', 'link', 'radius', 'created', 'last_updated')
+        fields = ('pk', 'id', 'shape', 'map', 'kind', 'label', 'description', 'color', 'link', 'radius', 'created',
+                  'last_updated')
         default_columns = ('pk', 'shape', 'map', 'kind', 'color', 'link')
 
     def render_shape(self, record):

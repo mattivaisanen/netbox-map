@@ -307,7 +307,8 @@ class MarkerCardView(ConditionalLoginRequiredMixin, View):
         if viewer.marker_data(marker, request.user) is None or marker.object is None:
             raise Http404
         return render(request, 'netbox_map/inc/hover_card.html',
-                      cards.card_context(marker.object, marker.object_type, request.user))
+                      cards.card_context(marker.object, marker.object_type, request.user,
+                                         viewer.describe(marker, marker.object)))
 
 
 class ShapeCardView(ConditionalLoginRequiredMixin, View):
@@ -315,7 +316,8 @@ class ShapeCardView(ConditionalLoginRequiredMixin, View):
 
     def get(self, request, pk):
         shape = get_object_or_404(MapShape.objects.restrict(request.user, 'view'), pk=pk)
-        if viewer.route_object(shape, request.user) is None:
+        route = viewer.route_object(shape, request.user)
+        if route is None:
             raise Http404
         return render(request, 'netbox_map/inc/hover_card.html',
-                      cards.card_context(shape.object, shape.object_type, request.user))
+                      cards.card_context(route, shape.object_type, request.user, viewer.describe(shape, route)))

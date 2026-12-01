@@ -237,6 +237,10 @@ class MapMarker(ChangeLoggedModel):
         verbose_name=_('label'), max_length=100, blank=True,
         help_text=_("Shown instead of the object's name. Required for a marker with no object."),
     )
+    description = models.CharField(
+        verbose_name=_('description'), max_length=200, blank=True,
+        help_text=_("Shown when the mouse rests on the marker. Empty: the object's own description."),
+    )
     icon = models.CharField(
         verbose_name=_('icon'), max_length=50, blank=True,
         help_text=_('A Material Design Icons name without the "mdi-" prefix, such as "router" or "server".'),
@@ -311,6 +315,10 @@ class MapShape(ChangeLoggedModel):
     map = models.ForeignKey(to=Map, verbose_name=_('map'), on_delete=models.CASCADE, related_name='shapes')
     kind = models.CharField(verbose_name=_('kind'), max_length=20, choices=ShapeKindChoices)
     label = models.CharField(verbose_name=_('label'), max_length=100, blank=True)
+    description = models.CharField(
+        verbose_name=_('description'), max_length=200, blank=True,
+        help_text=_("Shown when the mouse rests on the shape. Empty on a cable route: the cable's own description."),
+    )
     color = ColorField(verbose_name=_('color'), default='2196f3')
     points = models.JSONField(verbose_name=_('points'), default=list, help_text=_('A list of [x, y] pairs.'))
     radius = models.FloatField(verbose_name=_('radius'), blank=True, null=True)
