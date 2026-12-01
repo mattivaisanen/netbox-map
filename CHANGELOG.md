@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+New:
+
+- More than four cables running together along the same way are drawn as
+  one trunk, a grey band, and fan out where they part.
+
+Fixed:
+
+- A cable with a point in the middle of a straight run no longer jogs
+  sideways there when another cable leaves the bundle.
+
 ## 0.1.0 (2026-12-01)
 
 First release.
