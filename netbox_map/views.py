@@ -2,9 +2,10 @@ import logging
 import mimetypes
 import os
 
+from django.contrib import messages
 from django.db.models import Count
 from django.http import FileResponse, Http404, JsonResponse
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.http import urlencode
 from django.utils.translation import gettext_lazy as _
@@ -14,7 +15,7 @@ from netbox.object_actions import AddObject, BulkDelete, BulkExport
 from netbox.views import generic
 from utilities.views import ConditionalLoginRequiredMixin, register_model_view
 
-from . import cards, filtersets, forms, tables, thumbnails, viewer
+from . import cards, edit_session, filtersets, forms, tables, thumbnails, viewer
 from .choices import BaseLayerChoices
 from .models import Map, MapMarker, MapOverlay, MapShape
 
@@ -84,6 +85,16 @@ class MapView(generic.ObjectView):
     # Rows shown in each list under the map; the rest are a link away.
     PANEL_ROWS = 25
 
+    def get(self, request, **kwargs):
+        # "Edit map" opens ?edit=start: keep a copy of the map for Discard,
+        # then go on to the editor at ?edit=1, which a reload keeps.
+        if request.GET.get('edit') == 'start':
+            instance = self.get_object(**kwargs)
+            if request.user.is_authenticated:
+                edit_session.start(request, instance)
+            return redirect(instance.get_absolute_url() + '?edit=1')
+        return super().get(request, **kwargs)
+
     def get_extra_context(self, request, instance):
         """The map's submaps and parts, each as a table with its own add button."""
         sections = (
@@ -121,13 +132,41 @@ class MapView(generic.ObjectView):
         highlight = request.GET.get('marker')
         data = viewer.map_data(instance, request, highlight=int(highlight) if str(highlight).isdigit() else None)
         can_edit = any(data['can'].values())
+        editing = can_edit and request.GET.get('edit') == '1'
+        # Discard needs a copy from when editing started; a page opened
+        # straight at ?edit=1 (bookmark, expired session) starts one now.
+        if editing and not edit_session.has_copy(request, instance):
+            edit_session.start(request, instance)
         return {
             'panels': panels,
             'map_data': data,
             'can_edit': can_edit,
-            'editing': can_edit and request.GET.get('edit') == '1',
+            'editing': editing,
+            'edit_changed': editing and edit_session.has_changes(request, instance),
             'unplaced_markers': [marker for marker in data['markers'] if marker['x'] is None],
         }
+
+
+@register_model_view(Map, 'edit_end', path='edit-end')
+class MapEditEndView(ConditionalLoginRequiredMixin, View):
+    """
+    Leaves the map editor. Done keeps everything (it is saved already);
+    Discard puts the map back as it was when editing started (edit_session.py).
+    """
+
+    def post(self, request, pk):
+        map_ = get_object_or_404(Map.objects.restrict(request.user, 'view'), pk=pk)
+        if request.POST.get('discard'):
+            skipped = edit_session.discard(request, map_)
+            if skipped:
+                messages.warning(request, _(
+                    '{count} changes could not be undone (no permission, or the image was already deleted).'
+                ).format(count=skipped))
+            else:
+                messages.success(request, _('Changes discarded.'))
+        else:
+            edit_session.end(request, map_)
+        return redirect(map_.get_absolute_url())
 
 
 @register_model_view(Map, 'add', detail=False)
