@@ -3487,12 +3487,13 @@
     }
   }
 
-  // Cables NetBox already has between racks and devices on the map, with
-  // no line on it yet (the plugin's cable-suggestions API). Lists them by
-  // the two markers they connect; Add draws one cable's line, Add all every
-  // line of the pair. Lines run straight from marker to marker, or along
-  // the path other lines between the same two markers already take. The
-  // page reloads when the list is closed after something was added.
+  // Cables and wireless links NetBox already has between racks and devices
+  // on the map, with no line on it yet (the plugin's cable-suggestions
+  // API). Lists them by the two markers they connect; Add draws one line,
+  // Add all every line of the pair. Cable lines run straight from marker to
+  // marker, or along the path other lines between the same two markers
+  // already take; wireless links always straight. The page reloads when
+  // the list is closed after something was added.
   function suggestCables(state) {
     var data = state.data;
     var map = state.map;
@@ -3513,7 +3514,7 @@
     document.addEventListener('keydown', onKey);
 
     var head = L.DomUtil.create('div', 'd-flex align-items-center px-2 pt-1', panel);
-    L.DomUtil.create('div', 'small text-secondary flex-grow-1', head).textContent = t('Cables in NetBox between racks and devices on this map');
+    L.DomUtil.create('div', 'small text-secondary flex-grow-1', head).textContent = t('Cables and wireless links in NetBox between racks and devices on this map');
     var closeButton = L.DomUtil.create('button', 'btn-close btn-sm', head);
     closeButton.type = 'button';
     closeButton.setAttribute('aria-label', t('Close'));
@@ -3524,11 +3525,13 @@
     // Saves one route as a line from marker a to marker b.
     function addRoute(group, route) {
       var a = state.markers[group.a], b = state.markers[group.b];
-      var line = adoptPaths(state, {
+      var line = {
         points: [a.getLatLng(), b.getLatLng()],
         ends: { start: { marker: group.a }, end: { marker: group.b } },
         smooth: [],
-      });
+      };
+      // A wireless link goes straight through the air (see finishDrawing()).
+      if (route.type !== 'wireless.wirelesslink') { line = adoptPaths(state, line); }
       return api('POST', data.api.shapes, {
         map: data.id, kind: 'line', object_type: route.type, object_id: route.id,
         points: line.points.map(function (p) { return [p.lng, p.lat]; }), ends: line.ends, smooth: line.smooth,
@@ -3565,7 +3568,7 @@
       body.innerHTML = '';
       if (!groups.length) {
         body.innerHTML = '<div class="text-secondary small p-2">' +
-          escapeHtml(t('No cables to suggest: every cable between racks and devices on this map has a line.')) + '</div>';
+          escapeHtml(t('Nothing to suggest: every cable and wireless link between racks and devices on this map has a line.')) + '</div>';
         return;
       }
       groups.forEach(function (group) {
@@ -3575,7 +3578,10 @@
         var pair = L.DomUtil.create('button', 'btn btn-sm btn-ghost-secondary flex-grow-1 text-start fw-bold p-0', title);
         pair.type = 'button';
         pair.textContent = anchorName(state, 'm' + group.a) + ' ↔ ' + anchorName(state, 'm' + group.b);
-        L.DomUtil.create('div', 'small text-secondary fw-normal', pair).textContent = plural(group.cables, '{count} cable', '{count} cables');
+        var counts = [];
+        if (group.cables) { counts.push(plural(group.cables, '{count} cable', '{count} cables')); }
+        if (group.wireless) { counts.push(plural(group.wireless, '{count} wireless link', '{count} wireless links')); }
+        L.DomUtil.create('div', 'small text-secondary fw-normal', pair).textContent = counts.join(', ');
         pair.addEventListener('click', function () {
           map.fitBounds(L.latLngBounds([state.markers[group.a].getLatLng(), state.markers[group.b].getLatLng()]), { padding: [60, 60] });
         });

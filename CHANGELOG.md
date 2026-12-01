@@ -14,6 +14,8 @@ New:
   panel under **Wireless links** with their own **Show** switch, and are
   marked with moving stripes when picked there. The **Route of** field of
   a line can also be a wireless link.
+- **Suggest cables** also lists the wireless links between racks and
+  devices on the map that have no line yet, after the cables of each pair.
 - **Discard** next to **Done** in the map editor puts the map back as it
   was when you clicked **Edit map**, and asks first if anything changed.
   Only your own changes are undone. A deleted image can't be brought back.
