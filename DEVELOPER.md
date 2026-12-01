@@ -325,12 +325,18 @@ the other ends is not a turn. Ties go by where the tracks are drawn, then
 the lower track keeps to the right of its own way (again so the order
 survives corners). Lines sharing lanes are drawn at `SHARED_WIDTH` (60 %)
 of their width, `LANE` px apart. `shiftedPoints()` turns the per-piece offsets into
-a path with mitred corners and gentle slants (`SLANT`) at lane changes; the result
+a path with mitred corners and gentle slants (`SLANT`, or twice the shift
+when that is longer) at lane changes; the result
 goes in `span.shifted` (as latlngs) and is drawn and highlighted instead
-of the span's own path, with the group lanes of `OffsetLine` on top. Past
-`BUNDLE_AT` lanes nothing moves. Along a straight segment a line keeps
-the lane it has where the most lines run beside it, as long as every
-other line beside it on that segment is one of those (all of them keep
+of the span's own path, with the group lanes of `OffsetLine` on top. Where more than `TRUNK_AT` (4) lanes of cable
+routes would run, the piece is a trunk: every cable there moves to the
+middle of the group, and the lowest track draws a grey band
+(`TRUNK_WEIGHT`, class `nbm-bundle`) under that stretch into
+`state.trunks`, which is cleared on each run. Past `BUNDLE_AT` lanes of
+plain lines nothing moves. Along a straight run (`straightRuns()`:
+segments in a row going the same way, so a point placed mid-way doesn't
+break it) a line keeps the lane it has where the most lines run beside
+it, as long as every other line beside it on that run is one of those (all of them keep
 theirs, so they stay apart): lines leaving one by one don't make the rest
 shift over and back, and a line running on alone keeps its lane to its
 next corner (where the mitre takes up the change). Cable routes only share lanes
