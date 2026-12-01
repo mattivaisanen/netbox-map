@@ -70,6 +70,13 @@ is open.
 **Edit map** in the map's card header turns on the editor. **Done** turns
 it off. Everything is saved as you go.
 
+**Discard**, next to **Done**, puts the map back as it was when you clicked
+**Edit map** and turns the editor off. It asks first when you have changed
+something. It undoes only your own changes: what other users changed on
+the map meanwhile stays, unless they changed the same marker, shape or
+image as you. An image you deleted while editing can't be brought back,
+because its file is deleted with it.
+
 | To | Do |
 |---|---|
 | Add a device, rack, map link or label | Right-click the spot, pick what to add, then pick it from the list (or type the label). Devices and racks are limited to the map's region, site or location when it has one. |

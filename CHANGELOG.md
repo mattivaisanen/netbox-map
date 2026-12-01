@@ -4,6 +4,10 @@
 
 New:
 
+- **Discard** next to **Done** in the map editor puts the map back as it
+  was when you clicked **Edit map**, and asks first if anything changed.
+  Only your own changes are undone. A deleted image can't be brought back.
+
 - Picking a device, rack or cable in the map's side panel makes it glow
   the same way **Show on map** does, until something else is picked or
   the map is clicked. The map zooms in less, so what is around it stays

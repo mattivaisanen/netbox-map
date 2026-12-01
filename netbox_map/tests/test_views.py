@@ -376,3 +376,70 @@ class MapViewTests(TestCase):
         # No value: grey, or no dot at all.
         self.assertEqual(dot(None)['title'], 'Last seen: no value')
         self.assertIsNone(dot(None, missing=''))
+
+
+class DiscardTests(TestCase):
+    """Discard next to Done puts the map back as it was when editing started."""
+
+    def setUp(self):
+        self.user = make_user('editor', is_superuser=True)
+        # One client for pages and the REST API, so both share the session.
+        self.client = APIClient()
+        self.client.force_login(self.user)
+        self.map = make_map()
+        self.marker = MapMarker.objects.create(map=self.map, label='Gate', x=0, y=0)
+        self.shape = MapShape.objects.create(map=self.map, kind='circle', points=[[0, 0]], radius=1)
+
+    def start_editing(self):
+        response = self.client.get(self.map.get_absolute_url() + '?edit=start')
+        self.assertRedirects(response, self.map.get_absolute_url() + '?edit=1', fetch_redirect_response=False)
+
+    def end_editing(self, discard):
+        url = reverse('plugins:netbox_map:map_edit_end', args=[self.map.pk])
+        response = self.client.post(url, {'discard': '1'} if discard else {})
+        self.assertEqual(response.status_code, 302)
+
+    def make_changes(self):
+        """The editor's own REST calls: move, delete, add, rotate."""
+        api = '/api/plugins/map/'
+        for method, url, body in (
+            ('patch', f'{api}markers/{self.marker.pk}/', {'x': 10, 'y': 5}),
+            ('delete', f'{api}shapes/{self.shape.pk}/', None),
+            ('post', f'{api}markers/', {'map': self.map.pk, 'label': 'Added', 'x': 1, 'y': 1}),
+            ('patch', f'{api}maps/{self.map.pk}/', {'rotation': 45}),
+        ):
+            response = getattr(self.client, method)(url, body, format='json')
+            self.assertLess(response.status_code, 300, response.content)
+
+    def test_discard_puts_everything_back(self):
+        self.start_editing()
+        self.assertFalse(self.client.get(self.map.get_absolute_url() + '?edit=1').context['edit_changed'])
+        self.make_changes()
+        self.assertTrue(self.client.get(self.map.get_absolute_url() + '?edit=1').context['edit_changed'])
+        self.end_editing(discard=True)
+
+        self.marker.refresh_from_db()
+        self.map.refresh_from_db()
+        self.assertEqual((self.marker.x, self.marker.y), (0, 0))
+        self.assertTrue(MapShape.objects.filter(pk=self.shape.pk, radius=1).exists())
+        self.assertFalse(MapMarker.objects.filter(label='Added').exists())
+        self.assertEqual(self.map.rotation, 0)
+        self.assertNotIn(f'netbox_map:edit:{self.map.pk}', self.client.session)
+
+    def test_done_keeps_changes(self):
+        self.start_editing()
+        self.make_changes()
+        self.end_editing(discard=False)
+        self.marker.refresh_from_db()
+        self.assertEqual(self.marker.x, 10)
+        self.assertFalse(MapShape.objects.filter(pk=self.shape.pk).exists())
+        self.assertNotIn(f'netbox_map:edit:{self.map.pk}', self.client.session)
+
+    def test_untouched_parts_by_others_stay(self):
+        self.start_editing()
+        other = APIClient()
+        other.force_authenticate(make_user('colleague', is_superuser=True))
+        response = other.post('/api/plugins/map/markers/', {'map': self.map.pk, 'label': 'Theirs'}, format='json')
+        self.assertEqual(response.status_code, 201, response.content)
+        self.end_editing(discard=True)
+        self.assertTrue(MapMarker.objects.filter(label='Theirs').exists())
