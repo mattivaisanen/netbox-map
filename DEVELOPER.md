@@ -304,10 +304,16 @@ track that leaves to the left takes a left lane, so lines don't cross
 where they part. Ties go by where the tracks are drawn, then by track
 number; everything is measured in the lowest track's direction, so every
 track agrees on the order. `shiftedPoints()` turns the per-piece offsets into
-a path with mitred corners and short slants at lane changes; the result
+a path with mitred corners and gentle slants (`SLANT`) at lane changes; the result
 goes in `span.shifted` (as latlngs) and is drawn and highlighted instead
 of the span's own path, with the group lanes of `OffsetLine` on top. Past
-`BUNDLE_AT` lanes nothing moves. A line being dragged drops its corridors
+`BUNDLE_AT` lanes nothing moves. A segment moved by one amount only is
+moved over its whole length, so a line that runs on straight after
+another leaves keeps its lane to its next corner (where the mitre takes up
+the change) instead of bending back mid-run. Cable routes only share lanes
+with cable routes, and plain lines with plain lines (`track.route`), so a
+road or outline drawn beside a cable doesn't push it aside; moves under a
+pixel are dropped. A line being dragged drops its corridors
 until the next full redraw. Nothing here is saved.
 
 **Straight pieces:** `alignPoint()` snaps a point being drawn or dragged
