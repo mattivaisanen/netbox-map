@@ -754,11 +754,12 @@
   // all as one bundle. Everything is worked out again whenever a line or an
   // area changes.
 
-  // How close the sidebar zooms in on world maps (the same as Show on map),
-  // and the margin it leaves around a line, as a share of the map's size
-  // on each side.
-  var FOCUS_ZOOM = 17;
-  var FOCUS_MARGIN = 0.25;
+  // How close the sidebar zooms in on world maps: to a marker, and at most
+  // to a line; and the margin it leaves around a line, as a share of the
+  // map's size on each side.
+  var FOCUS_ZOOM = 18;
+  var FOCUS_LINE_ZOOM = 19;
+  var FOCUS_MARGIN = 0.1;
 
   // Lanes are this many pixels apart (a cable route's width plus a gap).
   var LANE = 7;
@@ -1426,7 +1427,7 @@
     });
     if (own) { state.covers = null; }
     // Its lanes may have moved: the glow behind it follows.
-    if (state.selected && state.selected.entry === entry) { drawGlow(state); }
+    if (state.selected && state.selected.entry === entry) { drawSelection(state); }
   }
 
   function drawAllLines(state) {
@@ -1576,9 +1577,9 @@
   }
 
   // The one thing picked in the sidebar (or by Show on map), a part from
-  // mapParts(), or null. It glows like Show on map shows it: a marker gets
-  // the pulsing ring (nbm-pin-highlight), a line or area a pulsing band
-  // behind it (nbm-glow), until something else is picked or the map is clicked.
+  // mapParts(), or null. A marker gets the Show on map ring
+  // (nbm-pin-highlight), a line or area moving stripes (drawSelection), until
+  // something else is picked or the map is clicked.
   function select(state, part) {
     var old = state.selected;
     if (old && old.marker) {
@@ -1590,29 +1591,42 @@
       part.layer.setIcon(markerIcon(part.marker, true));
       part.layer.setZIndexOffset(1000);
     }
-    drawGlow(state);
+    drawSelection(state);
   }
 
-  // Draws (again) the band behind the selected line or area. A line's glow
-  // follows its drawn spans, lanes included, so it stays on the line where
-  // it runs beside others; drawLine() calls this when they move.
-  function drawGlow(state) {
-    if (!state.glow) { state.glow = L.layerGroup().addTo(state.map); }
-    state.glow.clearLayers();
+  // Draws (again) the stripes on the selected line or area: a dark casing
+  // with white dashes moving along it (.nbm-select-*), seen on any cable
+  // color and background. Drawn on top of the line and no wider than its
+  // lane, so lines beside it stay as they are. A line's stripes follow its
+  // drawn spans, lanes included; drawLine() calls this when they move.
+  function drawSelection(state) {
+    if (!state.selection) { state.selection = L.layerGroup().addTo(state.map); }
+    state.selection.clearLayers();
     var entry = state.selected && state.selected.entry;
     if (!entry || !state.map.hasLayer(entry.layer)) { return; }
-    var weight = lineStyle(entry.data).weight + 10;
-    var options = { className: 'nbm-glow', weight: weight, fill: false, interactive: false, pane: 'nbmHalo' };
+    // One path drawn twice: the casing, then the dashes on it.
+    function stripes(make, weight) {
+      var common = { fill: false, interactive: false, pane: 'nbmSelected' };
+      make(L.Util.extend({ className: 'nbm-select-casing', weight: weight + 2 }, common)).addTo(state.selection);
+      make(L.Util.extend({ className: 'nbm-select-dashes', weight: Math.max(2, weight - 2), dashArray: '6 6' }, common))
+        .addTo(state.selection);
+    }
     if (entry.spans) {
+      var weight = lineStyle(entry.data).weight;
       entry.spans.forEach(function (span) {
-        // A bundled span is drawn as one bundle down the middle (spanStyle).
+        // A bundled span is drawn as one wide bundle down the middle (spanStyle).
         var offset = span.bundled ? 0 : span.lane * LANE;
-        new OffsetLine(span.shifted || spanPath(entry, span), L.Util.extend({ offset: offset }, options)).addTo(state.glow);
+        var path = span.shifted || spanPath(entry, span);
+        stripes(function (options) {
+          return new OffsetLine(path, L.Util.extend({ offset: offset }, options));
+        }, span.bundled ? 11 : weight);
       });
     } else if (entry.layer instanceof L.Circle) {
-      L.circle(entry.layer.getLatLng(), L.Util.extend({ radius: entry.layer.getRadius() }, options)).addTo(state.glow);
+      stripes(function (options) {
+        return L.circle(entry.layer.getLatLng(), L.Util.extend({ radius: entry.layer.getRadius() }, options));
+      }, 3);
     } else if (entry.layer.getLatLngs) {
-      L.polygon(entry.layer.getLatLngs(), options).addTo(state.glow);
+      stripes(function (options) { return L.polygon(entry.layer.getLatLngs(), options); }, 3);
     }
   }
 
@@ -2160,7 +2174,7 @@
     // junctions, markers (Leaflet's marker pane), then names. Lines and junctions
     // above areas also take the mouse before them, so a cable under a
     // street can still be pointed at.
-    [['nbmAreas', 410], ['nbmHalo', 415], ['nbmLines', 420], ['nbmJunctions', 430], ['nbmLabels', 640]].forEach(function (pane) {
+    [['nbmAreas', 410], ['nbmHalo', 415], ['nbmLines', 420], ['nbmSelected', 425], ['nbmJunctions', 430], ['nbmLabels', 640]].forEach(function (pane) {
       map.createPane(pane[0]).style.zIndex = pane[1];
     });
 
@@ -2479,10 +2493,10 @@
       apply();
     }
 
-    // Zooms to a marker or a line and makes it glow, showing it first if it
-    // was filtered out. The view keeps a good part of the map around it in
-    // sight: world maps go no closer than FOCUS_ZOOM, and a line fills at
-    // most the middle half of the map.
+    // Zooms to a marker or a line and selects it, showing it first if it
+    // was filtered out. Some of the map around it stays in sight: world
+    // maps zoom a marker to FOCUS_ZOOM and a line no closer than
+    // FOCUS_LINE_ZOOM, with a FOCUS_MARGIN margin.
     function focus(part) {
       if (!map.hasLayer(part.layer)) { part.layer.addTo(map); }
       if (part.layer.getLatLng) {
@@ -2491,12 +2505,12 @@
         var margin = map.getSize().multiplyBy(FOCUS_MARGIN);
         map.fitBounds(part.layer.getBounds(), {
           padding: [margin.x, margin.y],
-          maxZoom: data.image_only ? map.getMaxZoom() : FOCUS_ZOOM,
+          maxZoom: data.image_only ? map.getMaxZoom() : FOCUS_LINE_ZOOM,
         });
       }
       select(state, part);
     }
-    // Clicking the map itself takes the glow away.
+    // Clicking the map itself clears the selection.
     map.on('click', function () { select(state, null); });
 
     // Other maps: submaps, map markers and shapes that open a map.
