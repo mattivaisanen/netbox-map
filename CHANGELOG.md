@@ -11,13 +11,15 @@ New:
   links are drawn dotted and straight, in their status color (or the new
   `wireless` default color), and keep apart from cable lanes. They show a
   card with both ends, status, SSID and distance, are listed in the side
-  panel under **Wireless links** with their own **Show** switch, and glow
-  when picked there. The **Route of** field of a line can also be a
+  panel under **Wireless links** with their own **Show** switch, and are
+  marked with moving stripes when picked there. The **Route of** field of a line can also be a
   wireless link.
-- Picking a device, rack or cable in the map's side panel makes it glow
-  the same way **Show on map** does, until something else is picked or
-  the map is clicked. The map zooms in less, so what is around it stays
-  in view.
+- Picking a device, rack or cable in the map's side panel marks it until
+  something else is picked or the map is clicked: a device or rack gets
+  the **Show on map** ring, a cable white stripes moving along a dark
+  edge, easy to see on any cable color and without covering the cables
+  beside it. The map zooms in a little less than before, so what is
+  around it stays in view.
 - Cables are named by what they connect, not only by their label (often
   just a port number, the same on every patch panel):
   - The cable list when drawing a cable route, and the **Route of** field,
