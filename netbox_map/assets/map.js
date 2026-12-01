@@ -2794,7 +2794,7 @@
           api('POST', data.api.shapes, {
             map: data.id, kind: 'line', points: points, object_type: type, object_id: id, ends: line.ends, smooth: line.smooth,
           }).then(reload, failed);
-        }, stopTool);
+        }, stopTool, routeEndObjects(state, line.ends));
         return;
       }
       saveShape('line', points, null, line.ends, line.smooth);
@@ -3123,20 +3123,39 @@
   // Right-click menu: add a device, rack, map link or text label at that spot
   //
 
+  // The filter last chosen in each search list (by source URL), for this page.
+  var searchFilters = {};
+
   // A search box over one of data.search's sources (NetBox's REST API),
   // listing matches. Objects for which taken('app.model:id') is true are
   // shown but can't be picked; pick(object, type) gets the chosen one.
   // An object's `detail`, when the source gives one (the cable search
   // does: cable name and where its ends are), shows as a second line.
+  // A source with `filters` (the cable search: type of end) gets a select
+  // under the search box; the choice is kept for the next search.
   function searchList(box, source, what, taken, pick) {
     box.innerHTML = '<input type="search" class="form-control form-control-sm" placeholder="' + escapeHtml(what) + '">' +
+      (source.filters ? '<select class="form-select form-select-sm mt-1 nbm-filter"></select>' : '') +
       '<div class="nbm-results list-group list-group-flush mt-1"></div>';
     var input = box.querySelector('input');
+    var filter = box.querySelector('.nbm-filter');
     var results = box.querySelector('.nbm-results');
     var timer = null;
+    if (filter) {
+      [{ value: '', label: t('Any type of end') }].concat(source.filters).forEach(function (choice) {
+        var option = document.createElement('option');
+        option.value = choice.value;
+        option.textContent = choice.label;
+        filter.appendChild(option);
+      });
+      filter.value = searchFilters[source.url] || '';
+      filter.addEventListener('change', function () { searchFilters[source.url] = filter.value; load(); });
+    }
 
     function load() {
       var url = source.url + (source.url.indexOf('?') < 0 ? '?' : '&') + 'limit=12&brief=1&q=' + encodeURIComponent(input.value);
+      if (filter && filter.value) { url += '&end=' + encodeURIComponent(filter.value); }
+      (source.near || []).forEach(function (object) { url += '&near=' + encodeURIComponent(object); });
       api('GET', url).then(function (json) {
         results.innerHTML = '';
         json.results.forEach(function (obj) {
@@ -3146,6 +3165,13 @@
           item.className = 'list-group-item list-group-item-action py-1 px-2';
           item.disabled = placed;
           item.textContent = placed ? t('{name} (on this map)', { name: obj.display }) : obj.display;
+          if (obj.suggested) {
+            // The cable search's guess: runs between what the route connects.
+            var badge = document.createElement('span');
+            badge.className = 'badge text-bg-success ms-1';
+            badge.textContent = t('Suggested');
+            item.appendChild(badge);
+          }
           if (obj.detail) {
             var detail = document.createElement('div');
             detail.className = 'small text-secondary';
@@ -3192,9 +3218,20 @@
     { kind: 'circuit', text: t('Circuit'), search: t('Search circuits'), icon: 'transit-connection-variant' },
   ];
 
+  // The NetBox objects ('app.model:id') of the markers a drawn route starts
+  // and ends on, such as two racks. The cable search suggests cables
+  // between them first.
+  function routeEndObjects(state, ends) {
+    return [ends.start, ends.end].map(function (anchor) {
+      var layer = anchor && anchor.marker !== undefined ? state.markers[anchor.marker] : null;
+      return layer && layer.nbmData ? layer.nbmData.object : null;
+    }).filter(Boolean);
+  }
+
   // Asks which cable, bundle or circuit a drawn route belongs to. Calls
   // pick(type, id) with the choice, or cancel() when the menu is closed.
-  function pickRoute(state, latlng, pick, cancel) {
+  // `near` (routeEndObjects()) goes to the cable search.
+  function pickRoute(state, latlng, pick, cancel, near) {
     var data = state.data;
     var menu = mapMenu(state.map, state.map.latLngToContainerPoint(latlng));
     var done = false;
@@ -3220,7 +3257,9 @@
         item.innerHTML = '<i class="mdi mdi-' + entry.icon + '"></i> ' + entry.text;
         item.addEventListener('click', function (click) {
           L.DomEvent.stop(click);
-          searchList(menu, data.search[entry.kind], entry.search,
+          var source = data.search[entry.kind];
+          if (entry.kind === 'cable' && near && near.length) { source = L.Util.extend({}, source, { near: near }); }
+          searchList(menu, source, entry.search,
             function (key) { return data.shapes.some(function (s) { return s.object === key; }); },
             function (obj, type) { close(true); pick(type, obj.id); });
           backButton(menu, choices);

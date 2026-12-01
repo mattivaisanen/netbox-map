@@ -9,6 +9,15 @@ New:
   - The cable list when drawing a cable route, and the **Route of** field,
     show device and port on both ends, with the cable's label, site and
     rack. Search matches all of these, so "sw01 24" finds cable 24 on sw01.
+  - A filter under the cable search lists only cables with an end of one
+    type: interfaces, front ports, rear ports, console ports, power, or
+    circuits. The choice is kept while the map page is open.
+  - Cables whose label is the search word come first: "24" lists cable 24
+    before cables on ports with 24 in their name. A cable without a label
+    is found by its ID, "#123".
+  - A cable route drawn from one rack or device marker to another suggests
+    the cables already running between those two first, marked
+    **Suggested**.
   - The map sidebar and popups show the label followed by both ends.
   - A cable route's hover card has both ends as its title, the label
     under it.

@@ -87,6 +87,8 @@ TEXTS = (
     gettext_noop('Back'),
     gettext_noop('Cable'),
     gettext_noop('Search cables'),
+    gettext_noop('Any type of end'),
+    gettext_noop('Suggested'),
     gettext_noop('Cable bundle'),
     gettext_noop('Search cable bundles'),
     gettext_noop('Circuit'),
