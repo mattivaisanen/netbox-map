@@ -80,6 +80,7 @@ it off. Everything is saved as you go.
 | Draw straight across or up and down | A piece that is nearly straight across or up and down snaps to it, and an orange guide shows what it lines up with. Hold Shift to always snap, Alt to never snap. This also works when moving a shape's points, where a point can line up with the point before it one way and the point after it the other way, for neat corners. |
 | Draw a circle | **Circle**, click the center, then a point on the edge. |
 | Draw a cable route | **Cable**, click the points along the route, **Finish**, then pick the cable, cable bundle or circuit it belongs to. Cables are listed by both ends (device and port) with their label, site and rack; type device, port, site or rack names to narrow the list, or pick a type of end (such as front ports or rear ports) under the search box. When the route starts and ends on markers (such as two racks), cables already running between them are listed first, marked **Suggested**. |
+| Add cables NetBox already has | **Suggest cables** lists the cables between racks and devices on the map that have no line yet, grouped by the two markers they connect (a cable on a device with its own marker goes to that device, else to its rack). **Add** draws one as a straight line between the two markers, or along the path other lines between them take; **Add all** adds every cable of the pair. Cables of one cable bundle are offered as that bundle. Click the pair's names to show both markers. The page reloads when the list is closed. |
 | Add a junction | **Junction**, then click the spot. A junction is a point lines run through, such as a manhole, cable well or pole. |
 | Attach a line to something | While drawing a line or cable, click on a marker or junction (a ring shows it snaps), or on the edge of an area or circle. This works for every point, not just the ends: a cable drawn through a junction runs through it. Attached points follow when the marker or junction moves. |
 | Jump to a place (world maps) | Type a city, an address, or a latitude and longitude such as `48.85, 2.35` in the box at the top right, then Enter. When several places match, pick one from the list. |
@@ -243,3 +244,5 @@ Everything is available under `/api/plugins/map/`: `maps/`, `overlays/`,
 `markers/` and `shapes/`. Overlay images are uploaded as
 `multipart/form-data`. A marker's object is given as `object_type` (such as
 `dcim.rack`) and `object_id`.
+`maps/<id>/cable-suggestions/` lists the cables between racks and devices
+on a map that have no line on it yet (read only).

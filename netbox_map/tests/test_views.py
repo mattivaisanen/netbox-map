@@ -15,7 +15,7 @@ from netbox.plugins import get_plugin_config
 from ..models import Map, MapMarker, MapOverlay, MapShape
 from ..strings import TEXTS
 from ..tables import MapOverlayTable
-from .utils import make_device, make_map, make_site, make_user
+from .utils import grant, make_device, make_map, make_site, make_user
 
 
 class PageTests(TestCase):
@@ -146,6 +146,65 @@ class APITests(TestCase):
         found = self.client.get(url, {'q': f'#{unlabelled.pk}'}).json()['results']
         self.assertEqual([cable['id'] for cable in found], [unlabelled.pk])
 
+
+    def test_cable_suggestions_between_racks_on_the_map(self):
+        # Two racks with a patch panel each, three cables between the panels
+        # (two of them in one cable bundle) and one cable inside rack 1.
+        site = make_site()
+        racks = [Rack.objects.create(name=f'R{i}', site=site) for i in (1, 2)]
+        panels = []
+        for rack in racks:
+            panel = make_device(f'pp-{rack.name}')
+            panel.rack = rack
+            panel.save()
+            panels.append(panel)
+        port = {}
+        for panel in panels:
+            for n in range(1, 5):
+                port[panel.name, n] = FrontPort.objects.create(device=panel, name=str(n), type='8p8c')
+        bundle = CableBundle.objects.create(name='Trunk R1-R2')
+        cables = []
+        for n in (1, 2, 3):
+            cable = Cable(label=str(n), a_terminations=[port['pp-R1', n]], b_terminations=[port['pp-R2', n]])
+            cable.bundle = bundle if n < 3 else None
+            cable.save()
+            cables.append(cable)
+        Cable(a_terminations=[port['pp-R1', 4]], b_terminations=[port['pp-R2', 4]]).save()
+        map_ = make_map()
+        markers = [MapMarker.objects.create(map=map_, object=rack, x=i, y=0) for i, rack in enumerate(racks)]
+        url = reverse('plugins-api:netbox_map-api:map-cable-suggestions', args=[map_.pk])
+
+        found = self.client.get(url).json()['results']
+        self.assertEqual(len(found), 1)
+        group = found[0]
+        self.assertEqual((group['a'], group['b']), (markers[0].pk, markers[1].pk))
+        self.assertEqual(group['cables'], 4)
+        # The bundle first, as one route for its two cables, then the loose cables.
+        self.assertEqual(
+            [(route['type'], route['display']) for route in group['routes']],
+            [('dcim.cablebundle', 'Trunk R1-R2'), ('dcim.cable', 'pp-R1 3 \u2194 pp-R2 3'),
+             ('dcim.cable', 'pp-R1 4 \u2194 pp-R2 4')],
+        )
+
+        # A cable with a line on the map is no longer suggested, nor is a
+        # bundle with one. Nothing was written by asking.
+        cable_type = ContentType.objects.get_for_model(Cable)
+        MapShape.objects.create(map=map_, kind='line', points=[[0, 0], [1, 0]], object_type=cable_type, object_id=cables[2].pk)
+        MapShape.objects.create(map=map_, kind='line', points=[[0, 0], [1, 0]], object=bundle)
+        found = self.client.get(url).json()['results']
+        self.assertEqual([route['display'] for route in found[0]['routes']], ['pp-R1 4 \u2194 pp-R2 4'])
+        self.assertEqual(map_.shapes.count(), 2)
+
+        # A device with its own marker takes its cables from its rack's marker.
+        device_marker = MapMarker.objects.create(map=map_, object=panels[1], x=2, y=0)
+        found = self.client.get(url).json()['results']
+        self.assertEqual((found[0]['a'], found[0]['b']), (markers[0].pk, device_marker.pk))
+
+        # Users who may not see the racks get no suggestions.
+        viewer = make_user('viewer')
+        grant(viewer, ['view'], Map)
+        self.client.force_authenticate(viewer)
+        self.assertEqual(self.client.get(url).json()['results'], [])
 
 class ScriptTextTests(TestCase):
     def test_every_script_text_can_be_translated(self):

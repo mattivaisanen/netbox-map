@@ -26,6 +26,7 @@ How the plugin is put together, and why.
 | `strings.py` | The text `map.js` and `export.js` show, translated by Django and passed to the page. |
 | `viewer.py` | Builds the JSON a map page hands to `map.js`: overlays, markers (with status color and icon), shapes, the user's rights and the API addresses. |
 | `cable_search.py` | The route picker's cable search: matches and describes cables by both ends. |
+| `cable_suggestions.py` | **Suggest cables**: cables NetBox has between the map's racks and devices with no line on the map yet. |
 | `cards.py` | The card shown when the mouse rests on a marker or cable route: which fields, and how each value is shown. |
 | `assets.py`, `assets/` | Leaflet, MapLibre GL, `map.js`, `export.js` and `map.css`, served by the plugin itself. |
 | `assets/map.js` | Draws a map and runs the editor. |
@@ -378,6 +379,23 @@ Results are ordered by `rank` (see `search()`): cables between both
 matched on the termination's cached `_device`/`_rack`/... fields) are
 `suggested`, then exact label or `#ID` matches, then cables at one of the
 `near` objects, then labels starting with a word, then the rest.
+
+**Suggest cables** works the other way round: without a drawn line, it
+asks `api/plugins/map/maps/<id>/cable-suggestions/` (an `@action` on
+`MapViewSet`, so the map's own view permission applies) for every cable
+between two of the map's placed rack and device markers
+(`cable_suggestions.suggestions()`). One query reads the cable ends at
+those racks and devices from `CableTermination`'s cached `_device`/`_rack`;
+an end on a device with its own marker belongs to that marker, else to its
+rack's. Cables with both ends at one marker, cables already routed on the
+map, and cables of a bundle routed on the map are left out, as are racks,
+devices, cables and bundles the user can't view. At most `MAX_CABLES`
+are looked at. Cables of one bundle that all run between the same pair
+are offered as the bundle. `suggestCables()` in `map.js` shows them in a
+panel and saves each line with the REST API like a drawn route, attached
+to both markers (`ends`), with `adoptPaths()` so it follows a path other
+lines between the pair already take. It reads only; nothing is saved until
+**Add**.
 
 The same naming is used wherever cables are listed. `viewer.route_name()`
 gives cable routes "label · ends" for the sidebar and popups, with all
