@@ -120,6 +120,28 @@ class APITests(TestCase):
         url = reverse('plugins-api:netbox_map-api:cable_search')
         found = self.client.get(url, {'q': '24', 'limit': 12}).json()['results']
         self.assertEqual(found[0]['id'], labelled.pk)
+        # A route drawn between two racks: the cable between them comes
+        # first, marked as suggested. A search still narrows the list.
+        site = make_site()
+        racks = [Rack.objects.create(site=site, name=name) for name in ('R1', 'R2')]
+        panels = []
+        for rack in racks:
+            device = make_device(f'pp-{rack.name}')
+            device.rack = rack
+            device.save()
+            panels.append(FrontPort.objects.create(device=device, name='1', type='8p8c'))
+        between = Cable(label='99', a_terminations=[panels[0]], b_terminations=[panels[1]])
+        between.save()
+        near = [f'dcim.rack:{racks[0].pk}', f'dcim.rack:{racks[1].pk}']
+        found = self.client.get(url, {'q': '', 'near': near}).json()['results']
+        self.assertEqual(found[0]['id'], between.pk)
+        self.assertTrue(found[0]['suggested'])
+        self.assertFalse(any(cable['suggested'] for cable in found[1:]))
+        self.assertEqual(self.client.get(url, {'q': '24', 'near': near}).json()['results'][0]['id'], labelled.pk)
+        self.assertEqual(self.client.get(url, {'q': 'R2', 'near': near}).json()['results'][0]['id'], between.pk)
+        # Malformed or other objects are ignored.
+        self.assertEqual(self.client.get(url, {'q': '24', 'near': ['x', 'dcim.region:1']}).status_code, 200)
+
         # A cable without a label is found by "#<ID>", as NetBox names it.
         found = self.client.get(url, {'q': f'#{unlabelled.pk}'}).json()['results']
         self.assertEqual([cable['id'] for cable in found], [unlabelled.pk])

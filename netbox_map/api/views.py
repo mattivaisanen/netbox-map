@@ -43,7 +43,8 @@ class CableSearchView(APIView):
     Cables for the editor's route picker and the "Route of" field, described
     by both ends instead of their label alone: GET ?q=<words>&limit=<n>
     (default 50)&end=<type> (only cables with an end of that type, a key of
-    cable_search.END_FILTERS). Read only; lists only the cables the user may view.
+    cable_search.END_FILTERS)&near=<app.model:id> (twice: the objects a
+    route is drawn between; cables between them come first). Read only; lists only the cables the user may view.
     """
     permission_classes = [IsAuthenticatedOrLoginNotRequired]
 
@@ -55,5 +56,6 @@ class CableSearchView(APIView):
         cables = Cable.objects.restrict(request.user, 'view')
         cables = cable_search.search(
             cables, request.query_params.get('q', ''), request.query_params.get('end', ''),
+            cable_search.parse_near(request.query_params.getlist('near')),
         )[:limit]
         return Response({'results': [cable_search.describe(cable) for cable in cables]})

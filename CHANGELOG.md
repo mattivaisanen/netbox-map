@@ -15,6 +15,9 @@ New:
   - Cables whose label is the search word come first: "24" lists cable 24
     before cables on ports with 24 in their name. A cable without a label
     is found by its ID, "#123".
+  - A cable route drawn from one rack or device marker to another suggests
+    the cables already running between those two first, marked
+    **Suggested**.
   - The map sidebar and popups show the label followed by both ends.
   - A cable route's hover card has both ends as its title, the label
     under it.

@@ -348,6 +348,12 @@ named port model (`NAMED_ENDS`). `?end=<key>` keeps only cables with an
 end of the types in `END_FILTERS`; the choices reach the picker as the
 cable source's `filters` (`viewer._search_sources()`), and `searchList()`
 draws them as a select. Results are restricted to cables the user may view.
+Results are ordered by `rank` (see `search()`): cables between both
+`?near=` objects (the markers the drawn route starts and ends on,
+`routeEndObjects()` in `map.js`; devices, racks, locations or sites,
+matched on the termination's cached `_device`/`_rack`/... fields) are
+`suggested`, then exact label or `#ID` matches, then cables at one of the
+`near` objects, then labels starting with a word, then the rest.
 
 The same naming is used wherever cables are listed. `viewer.route_name()`
 gives cable routes "label · ends" for the sidebar and popups, with all

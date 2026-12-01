@@ -2794,7 +2794,7 @@
           api('POST', data.api.shapes, {
             map: data.id, kind: 'line', points: points, object_type: type, object_id: id, ends: line.ends, smooth: line.smooth,
           }).then(reload, failed);
-        }, stopTool);
+        }, stopTool, routeEndObjects(state, line.ends));
         return;
       }
       saveShape('line', points, null, line.ends, line.smooth);
@@ -3155,6 +3155,7 @@
     function load() {
       var url = source.url + (source.url.indexOf('?') < 0 ? '?' : '&') + 'limit=12&brief=1&q=' + encodeURIComponent(input.value);
       if (filter && filter.value) { url += '&end=' + encodeURIComponent(filter.value); }
+      (source.near || []).forEach(function (object) { url += '&near=' + encodeURIComponent(object); });
       api('GET', url).then(function (json) {
         results.innerHTML = '';
         json.results.forEach(function (obj) {
@@ -3164,6 +3165,13 @@
           item.className = 'list-group-item list-group-item-action py-1 px-2';
           item.disabled = placed;
           item.textContent = placed ? t('{name} (on this map)', { name: obj.display }) : obj.display;
+          if (obj.suggested) {
+            // The cable search's guess: runs between what the route connects.
+            var badge = document.createElement('span');
+            badge.className = 'badge text-bg-success ms-1';
+            badge.textContent = t('Suggested');
+            item.appendChild(badge);
+          }
           if (obj.detail) {
             var detail = document.createElement('div');
             detail.className = 'small text-secondary';
@@ -3210,9 +3218,20 @@
     { kind: 'circuit', text: t('Circuit'), search: t('Search circuits'), icon: 'transit-connection-variant' },
   ];
 
+  // The NetBox objects ('app.model:id') of the markers a drawn route starts
+  // and ends on, such as two racks. The cable search suggests cables
+  // between them first.
+  function routeEndObjects(state, ends) {
+    return [ends.start, ends.end].map(function (anchor) {
+      var layer = anchor && anchor.marker !== undefined ? state.markers[anchor.marker] : null;
+      return layer && layer.nbmData ? layer.nbmData.object : null;
+    }).filter(Boolean);
+  }
+
   // Asks which cable, bundle or circuit a drawn route belongs to. Calls
   // pick(type, id) with the choice, or cancel() when the menu is closed.
-  function pickRoute(state, latlng, pick, cancel) {
+  // `near` (routeEndObjects()) goes to the cable search.
+  function pickRoute(state, latlng, pick, cancel, near) {
     var data = state.data;
     var menu = mapMenu(state.map, state.map.latLngToContainerPoint(latlng));
     var done = false;
@@ -3238,7 +3257,9 @@
         item.innerHTML = '<i class="mdi mdi-' + entry.icon + '"></i> ' + entry.text;
         item.addEventListener('click', function (click) {
           L.DomEvent.stop(click);
-          searchList(menu, data.search[entry.kind], entry.search,
+          var source = data.search[entry.kind];
+          if (entry.kind === 'cable' && near && near.length) { source = L.Util.extend({}, source, { near: near }); }
+          searchList(menu, source, entry.search,
             function (key) { return data.shapes.some(function (s) { return s.object === key; }); },
             function (obj, type) { close(true); pick(type, obj.id); });
           backButton(menu, choices);

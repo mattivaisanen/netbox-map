@@ -84,11 +84,41 @@ def end_filters():
     return [{'value': key, 'label': str(label)} for key, (label, _models) in END_FILTERS.items()]
 
 
-def search(queryset, query, end=''):
+# What a cable end can be "near" (see search()): object type -> the
+# CableTermination field caching where that end is.
+NEAR_FIELDS = {
+    'dcim.device': '_device_id',
+    'dcim.rack': '_rack_id',
+    'dcim.location': '_location_id',
+    'dcim.site': '_site_id',
+}
+
+
+def parse_near(values):
+    """
+    The objects a route is drawn between, from 'app.model:id' strings (such
+    as the markers at the ends of a drawn line): [(field, id)], at most two.
+    Others (junctions, maps, malformed values) are left out.
+    """
+    near = []
+    for value in values:
+        type_label, _sep, pk = value.partition(':')
+        if type_label in NEAR_FIELDS and pk.isdigit() and len(pk) < 19:
+            near.append((NEAR_FIELDS[type_label], int(pk)))
+    return near[:2]
+
+
+def _ends_at(field, pk):
+    """Cables with an end at that device, rack, location or site."""
+    return Q(pk__in=CableTermination.objects.filter(**{field: pk}).values('cable_id'))
+
+
+def search(queryset, query, end='', near=()):
     """
     The cables in `queryset` matching every word of `query`. `end` (a key of
     END_FILTERS; unknown keys are ignored) keeps only cables with at least
-    one end of that type.
+    one end of that type. `near` (from parse_near()) lists the objects a
+    route is drawn between: cables between them are suggested first.
     """
     if end in END_FILTERS:
         types = [ContentType.objects.get_for_model(model) for model in END_FILTERS[end][1]]
@@ -101,20 +131,36 @@ def search(queryset, query, end=''):
             Q(label__icontains=word) | Q(description__icontains=word) | Q(pk__in=_end_matches(word))
             | _id_match(word)
         )
+    # The order, best first:
+    # 0. Cables between both objects the route is drawn between (suggested).
+    # 1. Cables whose label (or #ID) is a word of the query. Without this,
+    #    "24" lists every cable on a port or device with 24 in its name first,
+    #    and the cable labelled 24 can fall past the end of the list.
+    # 2. Cables with an end at one of those objects.
+    # 3. Labels starting with a word of the query.
+    # 4. The rest, oldest first.
+    ranks = []
+    if len(near) == 2:
+        ranks.append(When(_ends_at(*near[0]) & _ends_at(*near[1]), then=Value(0)))
     if words:
-        # Cables whose label (or #ID) is a word of the query come first,
-        # then labels starting with one, then the rest. Without this, "24"
-        # lists every cable on a port or device with 24 in its name first, and
-        # the cable labelled 24 can fall past the end of the list.
         exact = Q()
-        starts = Q()
         for word in words:
             exact |= Q(label__iexact=word) | _id_match(word)
+        ranks.append(When(exact, then=Value(1)))
+    if near:
+        one = Q()
+        for field, pk in near:
+            one |= _ends_at(field, pk)
+        ranks.append(When(one, then=Value(2)))
+    if words:
+        starts = Q()
+        for word in words:
             starts |= Q(label__istartswith=word)
-        queryset = queryset.annotate(rank=Case(
-            When(exact, then=Value(0)), When(starts, then=Value(1)), default=Value(2),
-            output_field=IntegerField(),
-        )).order_by('rank', 'pk')
+        ranks.append(When(starts, then=Value(3)))
+    if ranks:
+        queryset = queryset.annotate(
+            rank=Case(*ranks, default=Value(4), output_field=IntegerField()),
+        ).order_by('rank', 'pk')
     # Both ends and their places, in a fixed number of queries.
     return queryset.prefetch_related(*_ends_prefetch())
 
@@ -200,4 +246,6 @@ def describe(cable):
         'display': _end_text(sides['A']) + ARROW + _end_text(sides['B']),
         'detail': DOT.join([_('Cable {name}').format(name=cable), *places]),
         'url': cable.get_absolute_url(),
+        # Runs between both objects the route is drawn between (search()'s rank 0).
+        'suggested': getattr(cable, 'rank', None) == 0,
     }
