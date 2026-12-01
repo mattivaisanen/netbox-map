@@ -4,6 +4,8 @@
 
 New:
 
+- **Suggest cables** also lists the wireless links between racks and
+  devices on the map that have no line yet, after the cables of each pair.
 - More than four cables running together along the same way are drawn as
   one trunk, a grey band, and fan out where they part.
 

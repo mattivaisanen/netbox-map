@@ -190,11 +190,25 @@ class APITests(TestCase):
         # A cable with a line on the map is no longer suggested, nor is a
         # bundle with one. Nothing was written by asking.
         cable_type = ContentType.objects.get_for_model(Cable)
-        MapShape.objects.create(map=map_, kind='line', points=[[0, 0], [1, 0]], object_type=cable_type, object_id=cables[2].pk)
+        MapShape.objects.create(
+            map=map_, kind='line', points=[[0, 0], [1, 0]], object_type=cable_type, object_id=cables[2].pk,
+        )
         MapShape.objects.create(map=map_, kind='line', points=[[0, 0], [1, 0]], object=bundle)
         found = self.client.get(url).json()['results']
         self.assertEqual([route['display'] for route in found[0]['routes']], ['pp-R1 4 \u2194 pp-R2 4'])
         self.assertEqual(map_.shapes.count(), 2)
+
+        # A wireless link between radios in the two racks is suggested after the cables.
+        radios = [
+            Interface.objects.create(device=panel, name='wlan0', type='ieee802.11ac') for panel in panels
+        ]
+        link = WirelessLink.objects.create(interface_a=radios[0], interface_b=radios[1], ssid='Hop')
+        group = self.client.get(url).json()['results'][0]
+        self.assertEqual((group['cables'], group['wireless']), (1, 1))
+        self.assertEqual(group['routes'][-1]['type'], 'wireless.wirelesslink')
+        self.assertEqual(group['routes'][-1]['id'], link.pk)
+        MapShape.objects.create(map=map_, kind='line', points=[[0, 0], [1, 0]], object=link)
+        self.assertEqual(self.client.get(url).json()['results'][0]['wireless'], 0)
 
         # A device with its own marker takes its cables from its rack's marker.
         device_marker = MapMarker.objects.create(map=map_, object=panels[1], x=2, y=0)

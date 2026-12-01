@@ -1,13 +1,14 @@
 """
-Cables NetBox already knows about between racks and devices on a map,
-offered to the map editor as routes to draw.
+Cables and wireless links NetBox already knows about between racks and
+devices on a map, offered to the map editor as routes to draw.
 
 When two racks are on a map and NetBox has cables between them (patch panel
 to patch panel, switch to switch), the editor can list those cables and
 draw each one as a line between the two markers. Cables are found through
 NetBox's CableTermination, which keeps each end's device and rack, so a
 cable between two devices in two placed racks is found even when the
-devices themselves aren't on the map.
+devices themselves aren't on the map. Wireless links are found the same
+way through the device NetBox keeps for each end.
 
 Nothing is written here: this only reads. The editor saves the lines it
 draws through the REST API like any other line.
@@ -19,11 +20,13 @@ from django.db.models import Q
 from django.utils.translation import ngettext
 
 from dcim.models import Cable, CableBundle, CableTermination, Device, Rack
+from wireless.models import WirelessLink
 
-from . import cable_search
+from . import cable_search, wireless_search
 
 # Cables looked at, at most. A map with more cables than this between its
-# racks lists the first ones; the rest show up once these are drawn.
+# racks lists the first ones; the rest show up once these are drawn. The
+# same for wireless links.
 MAX_CABLES = 500
 
 
@@ -41,17 +44,17 @@ def _anchors(map_, user):
     for pk, type_id, object_id in markers:
         (racks if type_id == rack_type.pk else devices)[object_id] = pk
     # Only racks and devices the user may see can tell where a cable goes.
-    racks = {pk: racks[pk] for pk in Rack.objects.restrict(user, 'view').filter(pk__in=racks).values_list('pk', flat=True)}
-    devices = {
-        pk: devices[pk] for pk in Device.objects.restrict(user, 'view').filter(pk__in=devices).values_list('pk', flat=True)
-    }
+    visible_racks = Rack.objects.restrict(user, 'view').filter(pk__in=racks).values_list('pk', flat=True)
+    visible_devices = Device.objects.restrict(user, 'view').filter(pk__in=devices).values_list('pk', flat=True)
+    racks = {pk: racks[pk] for pk in visible_racks}
+    devices = {pk: devices[pk] for pk in visible_devices}
     return racks, devices
 
 
 def _routed(map_):
-    """IDs of the cables and cable bundles that already have a line on the map."""
+    """IDs of the cables, cable bundles and wireless links that already have a line on the map."""
     routed = defaultdict(set)
-    for model in (Cable, CableBundle):
+    for model in (Cable, CableBundle, WirelessLink):
         object_type = ContentType.objects.get_for_model(model)
         routed[model] = set(map_.shapes.filter(object_type=object_type).values_list('object_id', flat=True))
     return routed
@@ -78,6 +81,28 @@ def _pairs(cables, racks, devices):
     }
 
 
+def _wireless_pairs(links, racks, devices):
+    """
+    {link id: (marker id of end A, marker id of end B)} for the wireless
+    links whose two ends are at two different markers, the same way as
+    _pairs(): a device's own marker, else its rack's.
+    """
+    pairs = {}
+    ends = links.filter(
+        Q(_interface_a_device__in=devices) | Q(_interface_a_device__rack__in=racks),
+        Q(_interface_b_device__in=devices) | Q(_interface_b_device__rack__in=racks),
+    ).values_list(
+        'pk', '_interface_a_device_id', '_interface_a_device__rack_id',
+        '_interface_b_device_id', '_interface_b_device__rack_id',
+    )
+    for pk, device_a, rack_a, device_b, rack_b in ends[:MAX_CABLES]:
+        a = devices.get(device_a) or racks.get(rack_a)
+        b = devices.get(device_b) or racks.get(rack_b)
+        if a and b and a != b:
+            pairs[pk] = (a, b)
+    return pairs
+
+
 def _route(cable):
     """One cable as a suggested route, named the way the route picker names it."""
     described = cable_search.describe(cable)
@@ -97,14 +122,15 @@ def _bundle_route(bundle, count):
 
 def suggestions(map_, user):
     """
-    Cables between two markers of `map_` with no line on the map yet,
-    grouped by the pair of markers they connect, most cables first:
+    Cables and wireless links between two markers of `map_` with no line
+    on the map yet, grouped by the pair of markers they connect, most first:
 
-        [{"a": <marker id>, "b": <marker id>, "cables": <count>,
+        [{"a": <marker id>, "b": <marker id>, "cables": <count>, "wireless": <count>,
           "routes": [{"type": "dcim.cable", "id": .., "display": .., "detail": .., "url": ..}, ...]}]
 
     Cables of one cable bundle that all run between the same pair are
-    offered as the bundle, one route for all of them.
+    offered as the bundle, one route for all of them. Wireless links
+    ("type": "wireless.wirelesslink") come after the cables.
     """
     racks, devices = _anchors(map_, user)
     if len(racks) + len(devices) < 2:
@@ -135,7 +161,7 @@ def suggestions(map_, user):
     for cable in cables:
         a, b = pairs[cable.pk]
         key = (min(a, b), max(a, b))
-        group = groups.setdefault(key, {'a': key[0], 'b': key[1], 'cables': 0, 'routes': []})
+        group = groups.setdefault(key, {'a': key[0], 'b': key[1], 'cables': 0, 'wireless': 0, 'routes': []})
         group['cables'] += 1
         if cable.bundle_id in visible_bundles and len(bundle_pairs[cable.bundle_id]) == 1:
             bundled[(key, cable.bundle)].append(cable)
@@ -143,5 +169,18 @@ def suggestions(map_, user):
             group['routes'].append(_route(cable))
     for (key, bundle), members in bundled.items():
         groups[key]['routes'].insert(0, _bundle_route(bundle, len(members)))
-    return sorted(groups.values(), key=lambda group: (-group['cables'], group['a'], group['b']))
+
+    # Wireless links, after the cables of their pair.
+    links = WirelessLink.objects.restrict(user, 'view').exclude(pk__in=routed[WirelessLink])
+    wireless_pairs = _wireless_pairs(links, racks, devices)
+    links = list(
+        links.filter(pk__in=list(wireless_pairs)).select_related(*wireless_search.END_RELATIONS).order_by('pk')
+    )
+    for link in links:
+        a, b = wireless_pairs[link.pk]
+        key = (min(a, b), max(a, b))
+        group = groups.setdefault(key, {'a': key[0], 'b': key[1], 'cables': 0, 'wireless': 0, 'routes': []})
+        group['wireless'] += 1
+        group['routes'].append({'type': 'wireless.wirelesslink', **wireless_search.describe(link)})
+    return sorted(groups.values(), key=lambda group: (-group['cables'] - group['wireless'], group['a'], group['b']))
 

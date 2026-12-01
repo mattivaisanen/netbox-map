@@ -27,7 +27,7 @@ How the plugin is put together, and why.
 | `viewer.py` | Builds the JSON a map page hands to `map.js`: overlays, markers (with status color and icon), shapes, the user's rights and the API addresses. |
 | `cable_search.py` | The route picker's cable search: matches and describes cables by both ends. |
 | `wireless_search.py` | The same for wireless links: matches and describes them by both ends' devices and interfaces. |
-| `cable_suggestions.py` | **Suggest cables**: cables NetBox has between the map's racks and devices with no line on the map yet. |
+| `cable_suggestions.py` | **Suggest cables**: cables and wireless links NetBox has between the map's racks and devices with no line on the map yet. |
 | `cards.py` | The card shown when the mouse rests on a marker or cable route: which fields, and how each value is shown. |
 | `assets.py`, `assets/` | Leaflet, MapLibre GL, `map.js`, `export.js` and `map.css`, served by the plugin itself. |
 | `assets/map.js` | Draws a map and runs the editor. |
@@ -405,7 +405,10 @@ are offered as the bundle. `suggestCables()` in `map.js` shows them in a
 panel and saves each line with the REST API like a drawn route, attached
 to both markers (`ends`), with `adoptPaths()` so it follows a path other
 lines between the pair already take. It reads only; nothing is saved until
-**Add**.
+**Add**. Wireless links are suggested too (`_wireless_pairs()`), matched on
+each end's cached `_interface_a_device`/`_interface_b_device` and its rack
+the same way, listed after the pair's cables (`wireless` counts them), and
+saved straight, without `adoptPaths()`.
 
 The same naming is used wherever cables are listed. `viewer.route_name()`
 gives cable routes "label · ends" for the sidebar and popups, with all
