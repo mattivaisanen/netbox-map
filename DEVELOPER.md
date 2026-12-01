@@ -297,9 +297,13 @@ grid (`cellsOf()`, only within a screen of the view, as zoomed-in lines
 are millions of pixels long). `alongside()` finds segments that are nearly
 parallel (sine < 0.2) and within `LANE` px over a shared stretch; each
 segment is cut where others join or leave it, and `pieceOffset()` orders
-the tracks across the way (ties by track number, measured in the lowest
-track's direction, so every track agrees) and spreads them `LANE` px apart
-around where they are. `shiftedPoints()` turns the per-piece offsets into
+the tracks across the way and spreads them `LANE` px apart around where
+they are. The order comes first from `exitSide()`: following each track's
+points both ways from the piece to the first one clearly off the way, a
+track that leaves to the left takes a left lane, so lines don't cross
+where they part. Ties go by where the tracks are drawn, then by track
+number; everything is measured in the lowest track's direction, so every
+track agrees on the order. `shiftedPoints()` turns the per-piece offsets into
 a path with mitred corners and short slants at lane changes; the result
 goes in `span.shifted` (as latlngs) and is drawn and highlighted instead
 of the span's own path, with the group lanes of `OffsetLine` on top. Past

@@ -206,7 +206,8 @@ other. This is only on the map: nothing is connected in NetBox.
 
 Lines that run along the same way for part of their route, or so close
 that they would cover each other on the screen, are also drawn side by
-side there, and go back to their own place where they part. This depends
+side there, and go back to their own place where they part. Each takes
+the lane on the side it comes from or turns off to, so they don't cross. This depends
 on the zoom: lines apart when zoomed in can share a lane when zoomed out.
 Nothing is saved; only the drawing changes.
 
