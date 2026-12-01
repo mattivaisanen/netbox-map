@@ -750,6 +750,12 @@
   // all as one bundle. Everything is worked out again whenever a line or an
   // area changes.
 
+  // How close the sidebar zooms in on world maps (the same as Show on map),
+  // and the margin it leaves around a line, as a share of the map's size
+  // on each side.
+  var FOCUS_ZOOM = 17;
+  var FOCUS_MARGIN = 0.25;
+
   // Lanes are this many pixels apart (a cable route's width plus a gap).
   var LANE = 7;
   // More lines than this between the same two anchors are drawn as one bundle.
@@ -1415,6 +1421,8 @@
       });
     });
     if (own) { state.covers = null; }
+    // Its lanes may have moved: the glow behind it follows.
+    if (state.selected && state.selected.entry === entry) { drawGlow(state); }
   }
 
   function drawAllLines(state) {
@@ -1561,6 +1569,47 @@
 
   function unhighlight(state) {
     if (state.halo) { state.map.removeLayer(state.halo); state.halo = null; }
+  }
+
+  // The one thing picked in the sidebar (or by Show on map), a part from
+  // mapParts(), or null. It glows like Show on map shows it: a marker gets
+  // the pulsing ring (nbm-pin-highlight), a line or area a pulsing band
+  // behind it (nbm-glow), until something else is picked or the map is clicked.
+  function select(state, part) {
+    var old = state.selected;
+    if (old && old.marker) {
+      old.layer.setIcon(markerIcon(old.marker, false));
+      old.layer.setZIndexOffset(0);
+    }
+    state.selected = part;
+    if (part && part.marker) {
+      part.layer.setIcon(markerIcon(part.marker, true));
+      part.layer.setZIndexOffset(1000);
+    }
+    drawGlow(state);
+  }
+
+  // Draws (again) the band behind the selected line or area. A line's glow
+  // follows its drawn spans, lanes included, so it stays on the line where
+  // it runs beside others; drawLine() calls this when they move.
+  function drawGlow(state) {
+    if (!state.glow) { state.glow = L.layerGroup().addTo(state.map); }
+    state.glow.clearLayers();
+    var entry = state.selected && state.selected.entry;
+    if (!entry || !state.map.hasLayer(entry.layer)) { return; }
+    var weight = lineStyle(entry.data).weight + 10;
+    var options = { className: 'nbm-glow', weight: weight, fill: false, interactive: false, pane: 'nbmHalo' };
+    if (entry.spans) {
+      entry.spans.forEach(function (span) {
+        // A bundled span is drawn as one bundle down the middle (spanStyle).
+        var offset = span.bundled ? 0 : span.lane * LANE;
+        new OffsetLine(span.shifted || spanPath(entry, span), L.Util.extend({ offset: offset }, options)).addTo(state.glow);
+      });
+    } else if (entry.layer instanceof L.Circle) {
+      L.circle(entry.layer.getLatLng(), L.Util.extend({ radius: entry.layer.getRadius() }, options)).addTo(state.glow);
+    } else if (entry.layer.getLatLngs) {
+      L.polygon(entry.layer.getLatLngs(), options).addTo(state.glow);
+    }
   }
 
   // Where a line drawn or reshaped at `mouse` (container pixels) snaps to: a
@@ -2246,7 +2295,10 @@
     if (focus) {
       // Closer in, centered on the highlighted marker.
       var zoom = data.image_only ? map.getZoom() + 1 : Math.max(map.getZoom(), 17);
-      map.setView(focus.getLatLng(), zoom);
+      // Not animated: a zoom animation started while the page loads can be
+      // left unfinished, and the next zoom (a sidebar click) then does nothing.
+      map.setView(focus.getLatLng(), zoom, { animate: false });
+      state.selected = { layer: focus, marker: focus.nbmData };
     }
     fitButton(startView, !!data.default_view).addTo(map);
     // Saving the map as PNG, SVG or PDF (export.js).
@@ -2312,7 +2364,7 @@
     });
     Object.keys(state.shapes).forEach(function (id) {
       var shape = state.shapes[id];
-      parts.push({ category: shape.data.object ? 'cable' : shape.data.kind, layer: shape.layer, shape: shape.data });
+      parts.push({ category: shape.data.object ? 'cable' : shape.data.kind, layer: shape.layer, shape: shape.data, entry: shape });
     });
     Object.keys(state.overlays).forEach(function (id) {
       parts.push({ category: 'image', layer: state.overlays[id].layer });
@@ -2423,15 +2475,25 @@
       apply();
     }
 
-    // Zooms in on a marker or a line, showing it first if it was filtered out.
+    // Zooms to a marker or a line and makes it glow, showing it first if it
+    // was filtered out. The view keeps a good part of the map around it in
+    // sight: world maps go no closer than FOCUS_ZOOM, and a line fills at
+    // most the middle half of the map.
     function focus(part) {
       if (!map.hasLayer(part.layer)) { part.layer.addTo(map); }
       if (part.layer.getLatLng) {
-        map.setView(part.layer.getLatLng(), Math.max(map.getZoom(), data.image_only ? map.getZoom() : 18));
+        map.setView(part.layer.getLatLng(), data.image_only ? map.getZoom() : FOCUS_ZOOM);
       } else {
-        map.fitBounds(part.layer.getBounds(), { padding: [40, 40] });
+        var margin = map.getSize().multiplyBy(FOCUS_MARGIN);
+        map.fitBounds(part.layer.getBounds(), {
+          padding: [margin.x, margin.y],
+          maxZoom: data.image_only ? map.getMaxZoom() : FOCUS_ZOOM,
+        });
       }
+      select(state, part);
     }
+    // Clicking the map itself takes the glow away.
+    map.on('click', function () { select(state, null); });
 
     // Other maps: submaps, map markers and shapes that open a map.
     var maps = [];

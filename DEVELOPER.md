@@ -214,6 +214,16 @@ drawn layer gets a category (`markerCategory()`, shape kind, `cable` for
 routes, `image`); the **Show** switches add and remove whole categories
 from the map.
 
+Clicking an item zooms to it (`focus()`: world maps to `FOCUS_ZOOM`, a
+line with a `FOCUS_MARGIN` share of the map left around it) and selects
+it (`select()`). The selected marker gets the **Show on map** ring
+(`nbm-pin-highlight`); a selected line gets a pulsing band
+(`drawGlow()`, `.nbm-glow`) in the `nbmHalo` pane, drawn along its spans
+with their lane offsets, so `drawLine()` redraws it whenever the lanes
+move. The `?marker=` marker starts out selected. The start view's zoom to
+that marker is not animated: an animation started while the page loads
+could be left unfinished, which made the next zoom do nothing.
+
 ## Turned maps
 
 Leaflet always draws north up, and the usual rotation add-ons patch
