@@ -332,8 +332,9 @@ of the span's own path. Each group member's own lane is put into its
 `span.shifted` as well (`span.laned`, so `OffsetLine` adds none), except
 where the group runs together down a trunk's middle. Where more than
 `TRUNK_AT` (4) lanes of cable routes run, the piece is a trunk: the lanes
-stay (so cables leave it in order and don't cross at a T), and the lowest
-track draws a grey band as wide as the lanes (class `nbm-bundle`, butt
+keep their order (so cables leave it in order and don't cross at a T) but
+are packed `TRUNK_LANE` px apart, group lanes too, and the lowest track
+draws a grey band as wide as the packed lanes (class `nbm-bundle`, butt
 ends) under that stretch into `state.trunks`, which is cleared on each
 run. A group of more than `TRUNK_AT` lines between the same two anchors gets a
 trunk even with no other line beside it. Past `TRUNK_MAX` (12) lanes the cables run together down the middle
