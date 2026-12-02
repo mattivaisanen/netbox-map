@@ -1107,7 +1107,7 @@
       var style = lineStyle(entry.data);
       var shared = span.shifted || span.shared || span.alongside;
       if (shared) { style.weight = Math.max(2, Math.round(style.weight * SHARED_WIDTH)); }
-      return L.Util.extend(style, { offset: span.lane * LANE });
+      return L.Util.extend(style, { offset: span.laned ? 0 : span.lane * LANE });
     }
     return span.leader ? { color: '#5f6b7a', weight: 11, className: 'nbm-bundle', offset: 0 } : null;
   }
@@ -1150,6 +1150,7 @@
       (entry.spans || []).forEach(function (span) {
         span.shifted = null;
         span.alongside = false;
+        span.laned = false;     // its lane is in span.shifted already
         // A group of lines between the same anchors is one track, led by its first line.
         if (span.group && !span.leader) { return; }
         tracks.push({
@@ -1252,6 +1253,7 @@
       var moved = false;
       var points = [];
       var offsets = [];
+      var inTrunk = [];    // per offset: whether that piece is in a trunk
       var trunk = null;
       var beside = false;
       track.segments.forEach(function (s) {
@@ -1260,9 +1262,10 @@
           if (piece.offset) { moved = true; }
           if (piece.with.length) { beside = true; }
           // Inside a segment, a new point only where the offset changes.
-          if (k === 0 || piece.offset !== offsets[offsets.length - 1]) {
+          if (k === 0 || piece.offset !== offsets[offsets.length - 1] || !!piece.trunk !== inTrunk[inTrunk.length - 1]) {
             points.push(along(s.a, s.b, piece.from));
             offsets.push(piece.offset);
+            inTrunk.push(!!piece.trunk);
           }
           // A trunk is drawn once, by the lowest track in it, as one path
           // along the pieces in a row it leads.
@@ -1285,21 +1288,37 @@
       });
       // Beside others somewhere, even where it isn't moved: drawn thinner.
       if (beside) { track.members.forEach(function (member) { member.span.alongside = true; }); }
-      if (!moved) { return; }
+      var trunked = inTrunk.indexOf(true) >= 0;
+      if (!moved && !trunked) { return; }
       points.push(track.points[track.points.length - 1]);
-      var shifted = shiftedPoints(points, offsets).map(function (p) { return map.unproject(p, zoom); });
       // Lines in the track's group take the same path, reversed for lines
-      // drawn the other way (their own lanes are added when drawn).
+      // drawn the other way. Their own lanes go in too, except in a trunk,
+      // where the whole group runs together down the middle.
       var first = track.latlngs[0];
       var last = track.latlngs[track.latlngs.length - 1];
+      var paths = {};
+      function pathFor(lane) {
+        if (!paths[lane]) {
+          paths[lane] = shiftedPoints(points, offsets.map(function (offset, i) {
+            return inTrunk[i] ? offset : offset + lane * LANE;
+          })).map(function (p) { return map.unproject(p, zoom); });
+        }
+        return paths[lane];
+      }
       track.members.forEach(function (member) {
         var own = member.entry === track.entry ? track.latlngs : spanPath(member.entry, member.span);
         if (own.length !== track.latlngs.length) { return; }
+        // A bundle is drawn down the middle (spanStyle), without lanes.
+        var lane = member.span.bundled ? 0 : member.span.lane;
         if (own[0].equals(first) && own[own.length - 1].equals(last)) {
-          member.span.shifted = shifted;
+          member.span.shifted = pathFor(lane);
         } else if (own[0].equals(last) && own[own.length - 1].equals(first)) {
-          member.span.shifted = shifted.slice().reverse();
+          // Drawn the other way: its left is the track's right.
+          member.span.shifted = pathFor(-lane).slice().reverse();
+        } else {
+          return;
         }
+        member.span.laned = true;
       });
     });
     trunks.forEach(function (trunk) {
@@ -1555,7 +1574,7 @@
   function drawLine(state, entry, ready) {
     if (!ready) {
       entry.path = linePath(state, entry);
-      (entry.spans || []).forEach(function (span) { span.shifted = null; });
+      (entry.spans || []).forEach(function (span) { span.shifted = null; span.laned = false; });
     }
     var curved = entry.path.latlngs.length !== entry.layer.getLatLngs().length;
     if (curved || entry.layer.nbmPath) {
@@ -1776,7 +1795,7 @@
       var weight = lineStyle(entry.data).weight;
       entry.spans.forEach(function (span) {
         // A bundled span is drawn as one wide bundle down the middle (spanStyle).
-        var offset = span.bundled ? 0 : span.lane * LANE;
+        var offset = span.bundled || span.laned ? 0 : span.lane * LANE;
         var path = span.shifted || spanPath(entry, span);
         stripes(function (options) {
           return new OffsetLine(path, L.Util.extend({ offset: offset }, options));

@@ -328,7 +328,9 @@ of their width, `LANE` px apart. `shiftedPoints()` turns the per-piece offsets i
 a path with mitred corners and gentle slants (`SLANT`, or twice the shift
 when that is longer) at lane changes; the result
 goes in `span.shifted` (as latlngs) and is drawn and highlighted instead
-of the span's own path, with the group lanes of `OffsetLine` on top. Where more than `TRUNK_AT` (4) lanes of cable
+of the span's own path. Each group member's own lane is put into its
+`span.shifted` as well (`span.laned`, so `OffsetLine` adds none), except
+along trunk pieces, where the whole group runs down the trunk's middle. Where more than `TRUNK_AT` (4) lanes of cable
 routes would run, the piece is a trunk: every cable there moves to the
 middle of the group, and the lowest track draws a grey band
 (`TRUNK_WEIGHT`, class `nbm-bundle`) under that stretch into

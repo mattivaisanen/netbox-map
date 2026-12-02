@@ -13,6 +13,9 @@ Fixed:
 
 - A cable with a point in the middle of a straight run no longer jogs
   sideways there when another cable leaves the bundle.
+- Cables that run between the same two markers now join a trunk too,
+  instead of staying spread out over it, and fan out into their lanes
+  where the trunk ends.
 
 ## 0.1.0 (2026-12-01)
 
