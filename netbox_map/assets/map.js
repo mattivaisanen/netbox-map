@@ -982,13 +982,15 @@
     Object.keys(state.shapes).forEach(function (id) {
       var entry = state.shapes[id];
       if (entry.data.kind !== 'junction') { return; }
-      var widest = 1;
+      var widest = LANE;   // pixels
       Object.keys(state.groups).forEach(function (key) {
         if (key.split('|').indexOf('s' + id) < 0) { return; }
         var count = state.groups[key].length;
-        widest = Math.max(widest, count > BUNDLE_AT ? 2 : count);
+        // A bundle is drawn two lanes wide, a trunk packed (TRUNK_AT).
+        var pixels = count > BUNDLE_AT ? 2 * LANE : count > TRUNK_AT ? count * TRUNK_LANE + 5 : count * LANE;
+        widest = Math.max(widest, pixels);
       });
-      entry.layer.setRadius(Math.min(30, Math.max(3, widest * LANE / 2)));
+      entry.layer.setRadius(Math.min(30, Math.max(3, widest / 2)));
     });
   }
 
@@ -1147,7 +1149,7 @@
   var TRUNK_WEIGHT = 11;
   // Lanes on a trunk are packed this close (pixels), so the trunk is
   // thinner than the cables side by side.
-  var TRUNK_LANE = 2;
+  var TRUNK_LANE = 1;
 
   function assignCorridors(state) {
     var map = state.map;
@@ -1283,7 +1285,7 @@
           // lanes there, as one path along the pieces in a row it leads.
           if (piece.trunk && piece.with.every(function (other) { return other > ti; })) {
             var start = along(s.a, s.b, piece.from);
-            var weight = piece.together ? TRUNK_WEIGHT : piece.trunk.width * TRUNK_LANE + 4;
+            var weight = piece.together ? TRUNK_WEIGHT : piece.trunk.width * TRUNK_LANE + 5;
             if (!trunk || !trunk.end.equals(start) || trunk.weight !== weight) {
               trunk = { points: [start], offsets: [], weight: weight };
               trunks.push(trunk);

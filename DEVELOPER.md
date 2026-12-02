@@ -278,7 +278,7 @@ pixels) and dashes the pieces inside. `assignLanes()` splits each line into span
 lines spanning the same two anchors a lane each; `OffsetLine` moves the
 projected points of a span sideways by lane × `LANE` px, with mitred
 corners. Over `BUNDLE_AT` lines in one span are drawn once, as a bundle.
-Junctions are about as wide as the lanes running through them (`sizeJunctions()`, at least 3 px radius), in screen pixels, so they stay small when zoomed out. Pieces are
+Junctions are about as wide as the lanes running through them (`sizeJunctions()`: packed for a trunk, two lanes for a bundle, at least 3 px radius), in screen pixels, so they stay small when zoomed out. Pieces are
 recomputed when a line or an area changes (`relayout()` when the number
 of points changes). The areas above a level are worked out once per
 redraw (`coversAbove()`, cached in `state.covers`), each with a bounding
