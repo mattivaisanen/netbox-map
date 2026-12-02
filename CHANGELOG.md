@@ -6,10 +6,12 @@ New:
 
 - **Suggest cables** also lists the wireless links between racks and
   devices on the map that have no line yet, after the cables of each pair.
-- More than four cables running together along the same way are combined
-  into a trunk: packed close on a grey band, so they look like one thick
-  cable. Each leaves the trunk from its own place, so cables turning off at
-  a junction don't cross. Past twelve, they run together down its middle.
+- More than four cables running together along the same way are drawn as
+  one pipe (a trunk), in their color when they all share one, else light
+  grey. Each cable shows again where it leaves the pipe, in order, so
+  cables turning off at a junction don't cross; cables leaving together
+  stay in a smaller pipe until they part. Resting the mouse on a trunk
+  lists every cable in it.
 
 Fixed:
 

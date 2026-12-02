@@ -1227,24 +1227,56 @@
       });
     });
 
-    // Each track's path, moved over where it shares the way.
+    // Each segment cut into pieces where other tracks join or leave it,
+    // each piece with its own lane.
+    function lay(piece, ti, packed) {
+      piece.with = [];
+      var lane = pieceOffset(tracks, ti, piece.segment, (piece.from + piece.to) / 2, piece.with, packed);
+      piece.offset = lane.offset;
+      piece.trunk = lane.trunk;
+      // So many that they run together down the trunk's middle.
+      piece.together = !!lane.trunk && lane.trunk.width > TRUNK_MAX;
+    }
     tracks.forEach(function (track, ti) {
-      // Each segment cut into pieces where other tracks join or leave it,
-      // each piece with its own lane.
+      track.pieces = [];
       track.segments.forEach(function (s) {
         if (!s) { return; }
         var cuts = s.cuts.sort(function (x, y) { return x - y; }).filter(function (c, k, all) { return k === 0 || c !== all[k - 1]; });
         s.pieces = [];
         for (var k = 0; k < cuts.length - 1; k++) {
-          var piece = { from: cuts[k], to: cuts[k + 1], with: [] };
-          var lane = pieceOffset(tracks, ti, s, (cuts[k] + cuts[k + 1]) / 2, piece.with);
-          piece.offset = lane.offset;
-          piece.trunk = lane.trunk;
-          // So many that they run together down the trunk's middle.
-          piece.together = !!lane.trunk && lane.trunk.width > TRUNK_MAX;
+          var piece = { segment: s, from: cuts[k], to: cuts[k + 1] };
+          lay(piece, ti, false);
           s.pieces.push(piece);
+          track.pieces.push(piece);
         }
       });
+    });
+
+    // Cables that leave a trunk together stay packed on a trunk of their
+    // own (however few), until they part: a piece next to a trunk piece
+    // along the track, with only lines that were in that trunk beside it,
+    // is a trunk too. Followed both ways along every track until nothing changes.
+    for (var round = 0, changed = true; changed && round < 4; round++) {
+      changed = false;
+      tracks.forEach(function (track, ti) {
+        if (track.route !== true) { return; }
+        [1, -1].forEach(function (step) {
+          var list = track.pieces;
+          for (var k = step > 0 ? 1 : list.length - 2; k >= 0 && k < list.length; k += step) {
+            var piece = list[k];
+            var before = list[k - step];
+            if (piece.trunk || !before.trunk || before.together) { continue; }
+            if (!piece.with.length && track.width < 2) { continue; }
+            if (!piece.with.every(function (other) { return before.with.indexOf(other) >= 0; })) { continue; }
+            lay(piece, ti, true);
+            changed = true;
+          }
+        });
+      });
+    }
+
+    // Each track's path, moved over where it shares the way.
+    tracks.forEach(function (track, ti) {
       // A line keeps one lane along a straight run (one segment, or several
       // in a row that go the same way): the one it has where the most lines
       // run beside it, as long as every other line beside it on this run is
@@ -1285,15 +1317,18 @@
           // lanes there, as one path along the pieces in a row it leads.
           if (piece.trunk && piece.with.every(function (other) { return other > ti; })) {
             var start = along(s.a, s.b, piece.from);
-            var weight = piece.together ? TRUNK_WEIGHT : piece.trunk.width * TRUNK_LANE + 5;
+            var weight = piece.together ? TRUNK_WEIGHT : piece.trunk.width * TRUNK_LANE + 4;
             if (!trunk || !trunk.end.equals(start) || trunk.weight !== weight) {
-              trunk = { points: [start], offsets: [], weight: weight };
+              trunk = { points: [start], offsets: [], weight: weight, tracks: {} };
               trunks.push(trunk);
             } else if (k > 0 && trunk.offsets[trunk.offsets.length - 1] === piece.trunk.offset) {
               // Same place on the same segment: the path just goes on.
               trunk.points.pop();
               trunk.offsets.pop();
             }
+            // Every track on it, for its card.
+            trunk.tracks[ti] = true;
+            piece.with.forEach(function (other) { trunk.tracks[other] = true; });
             trunk.end = along(s.a, s.b, piece.to);
             trunk.points.push(trunk.end);
             trunk.offsets.push(piece.trunk.offset);
@@ -1335,11 +1370,31 @@
         member.span.laned = true;
       });
     });
+    // One pipe drawn over the cables it holds, so they show only where they
+    // leave it: in their color when they all share one, else light grey,
+    // with a dark edge. All edges first, so where one trunk joins the next
+    // no edge crosses the pipe.
     trunks.forEach(function (trunk) {
-      var latlngs = shiftedPoints(trunk.points, trunk.offsets).map(function (p) { return map.unproject(p, zoom); });
-      L.polyline(latlngs, {
-        color: '#5f6b7a', weight: trunk.weight, lineCap: 'butt', className: 'nbm-bundle', interactive: false, pane: 'nbmLines',
+      trunk.latlngs = shiftedPoints(trunk.points, trunk.offsets).map(function (p) { return map.unproject(p, zoom); });
+      L.polyline(trunk.latlngs, {
+        color: '#1d273b', weight: trunk.weight + 2, className: 'nbm-trunk', interactive: false, pane: 'nbmTrunks',
       }).addTo(state.trunks);
+    });
+    trunks.forEach(function (trunk) {
+      var members = [];
+      Object.keys(trunk.tracks).forEach(function (ti) { members = members.concat(tracks[ti].members); });
+      var colors = members.map(function (m) {
+        var style = lineStyle(m.entry.data);
+        return style.className || style.color;
+      });
+      var common = colors.every(function (c) { return c === colors[0]; }) && colors[0].charAt(0) === '#';
+      var pipe = L.polyline(trunk.latlngs, {
+        color: common ? colors[0] : '#ced4da', weight: trunk.weight, pane: 'nbmTrunks',
+        // In the editor the lines under it must stay in reach of the mouse.
+        interactive: !state.edit,
+      }).addTo(state.trunks);
+      // The mouse on a trunk lists every cable in it and lights them up.
+      if (!state.edit) { hoverCard(state, pipe, function () { return trunkCard(members); }); }
     });
   }
 
@@ -1400,13 +1455,14 @@
   // How far (pixels, to the left) track ti moves at point t of its segment
   // s, to run beside the tracks alongside it there: {offset, trunk}, trunk
   // when so many cables run here that they run together in a trunk. The
-  // tracks beside it there are added to `others`.
+  // tracks beside it there are added to `others`. `packed`: a trunk however
+  // few run here (they came out of one together).
   //
   // The order across the way is chosen so lines don't cross where they part:
   // of two lines, the one that turns off to the left where they part takes
   // the lane on the left (partingSide). Lines with no side to prefer keep
   // the order they are drawn in, then the lower track keeps right.
-  function pieceOffset(tracks, ti, s, t, others) {
+  function pieceOffset(tracks, ti, s, t, others, packed) {
     var here = [{ track: ti, index: s.index, side: 0, same: true }];
     var taken = {};
     var width = tracks[ti].width;
@@ -1422,12 +1478,12 @@
       // On its own, but a group of many cables between the same two
       // anchors: a trunk under their lanes all the same.
       var alone = tracks[ti];
-      var many = alone.route === true && !alone.span.bundled && width > TRUNK_AT;
+      var many = alone.route === true && !alone.span.bundled && (width > TRUNK_AT || (packed && width > 1));
       return { offset: 0, trunk: many ? { offset: 0, width: width } : null };
     }
     here.forEach(function (h) { if (h.track !== ti) { others.push(h.track); } });
     var middle = here.reduce(function (sum, h) { return sum + h.side; }, 0) / here.length;
-    var trunk = width > TRUNK_AT && tracks[ti].route === true ? {
+    var trunk = (width > TRUNK_AT || packed) && tracks[ti].route === true ? {
       offset: Math.abs(middle) < 1 ? 0 : Math.round(middle * 10) / 10, width: width,
     } : null;
     // Too many lines for lanes: plain lines stay as they are; cables run
@@ -1737,6 +1793,15 @@
     }
     var url = entry.data.object && cardUrl(state, 'shape', entry.data.id);
     return url ? { key: url, url: url } : null;
+  }
+
+  // The card of a trunk: the lines on it (members: [{entry, span}]).
+  function trunkCard(members) {
+    var entries = [];
+    members.forEach(function (m) { if (entries.indexOf(m.entry) < 0) { entries.push(m.entry); } });
+    var title = t('Trunk: {cables}', { cables: plural(entries.length, '{count} cable', '{count} cables') });
+    var ids = entries.map(function (entry) { return entry.data.id; }).sort(function (a, b) { return a - b; });
+    return { key: 'trunk:' + ids.join(','), html: listCard(title, entries), highlight: members };
   }
 
   // The card of a junction: the lines running through it.
@@ -2371,11 +2436,11 @@
     });
 
     // Layers of drawing, bottom up: images (Leaflet's overlay pane), areas
-    // and circles, the light behind lines under the mouse, lines,
-    // junctions, markers (Leaflet's marker pane), then names. Lines and junctions
+    // and circles, the light behind lines under the mouse, lines, trunks
+    // (over the lines they hold), the picked line, junctions, markers (Leaflet's marker pane), then names. Lines and junctions
     // above areas also take the mouse before them, so a cable under a
     // street can still be pointed at.
-    [['nbmAreas', 410], ['nbmHalo', 415], ['nbmLines', 420], ['nbmSelected', 425], ['nbmJunctions', 430], ['nbmLabels', 640]].forEach(function (pane) {
+    [['nbmAreas', 410], ['nbmHalo', 415], ['nbmLines', 420], ['nbmTrunks', 422], ['nbmSelected', 425], ['nbmJunctions', 430], ['nbmLabels', 640]].forEach(function (pane) {
       map.createPane(pane[0]).style.zIndex = pane[1];
     });
 
