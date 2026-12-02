@@ -975,8 +975,9 @@
     sizeJunctions(state);
   }
 
-  // A junction grows with the lines running through it, so it covers the
-  // turns lines make as they change lanes inside it.
+  // A junction is about as wide as the lanes of the lines running through
+  // it (their combined width), so it covers where they turn without
+  // standing out much wider than them.
   function sizeJunctions(state) {
     Object.keys(state.shapes).forEach(function (id) {
       var entry = state.shapes[id];
@@ -987,7 +988,7 @@
         var count = state.groups[key].length;
         widest = Math.max(widest, count > BUNDLE_AT ? 2 : count);
       });
-      entry.layer.setRadius(Math.min(30, Math.max(7, widest * LANE / 2 + 4)));
+      entry.layer.setRadius(Math.min(30, Math.max(3, widest * LANE / 2)));
     });
   }
 
@@ -1410,7 +1411,13 @@
         width += tracks[near.track].width;
       }
     }
-    if (here.length < 2) { return { offset: 0 }; }
+    if (here.length < 2) {
+      // On its own, but a group of many cables between the same two
+      // anchors: a trunk under their lanes all the same.
+      var alone = tracks[ti];
+      var many = alone.route === true && !alone.span.bundled && width > TRUNK_AT;
+      return { offset: 0, trunk: many ? { offset: 0, width: width } : null };
+    }
     here.forEach(function (h) { if (h.track !== ti) { others.push(h.track); } });
     var middle = here.reduce(function (sum, h) { return sum + h.side; }, 0) / here.length;
     var trunk = width > TRUNK_AT && tracks[ti].route === true ? {
@@ -2399,7 +2406,7 @@
       } else if (shape.kind === 'junction') {
         // A ring that lines run through; sizeJunctions() sets its size.
         layer = L.circleMarker(points[0], {
-          radius: 7, color: shapeColor(shape), weight: 3, fillOpacity: 1, pane: 'nbmJunctions', className: 'nbm-junction',
+          radius: 3, color: shapeColor(shape), weight: 2, fillOpacity: 1, pane: 'nbmJunctions', className: 'nbm-junction',
         });
       } else {
         // Seen through; drawLine() draws what is seen (see "Lines" above).

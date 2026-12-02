@@ -15,6 +15,8 @@ Fixed:
 
 - A cable with a point in the middle of a straight run no longer jogs
   sideways there when another cable leaves the bundle.
+- Junctions are about as wide as the cables running through them, instead
+  of much bigger, also when zoomed out.
 - Cables hidden from the sidebar no longer leave their trunk on the map
   or push the cables still shown into lanes.
 

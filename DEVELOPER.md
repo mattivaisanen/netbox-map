@@ -278,7 +278,7 @@ pixels) and dashes the pieces inside. `assignLanes()` splits each line into span
 lines spanning the same two anchors a lane each; `OffsetLine` moves the
 projected points of a span sideways by lane × `LANE` px, with mitred
 corners. Over `BUNDLE_AT` lines in one span are drawn once, as a bundle.
-Junctions grow to cover the lane changes inside them. Pieces are
+Junctions are about as wide as the lanes running through them (`sizeJunctions()`, at least 3 px radius), in screen pixels, so they stay small when zoomed out. Pieces are
 recomputed when a line or an area changes (`relayout()` when the number
 of points changes). The areas above a level are worked out once per
 redraw (`coversAbove()`, cached in `state.covers`), each with a bounding
@@ -335,7 +335,8 @@ where the group runs together down a trunk's middle. Where more than
 stay (so cables leave it in order and don't cross at a T), and the lowest
 track draws a grey band as wide as the lanes (class `nbm-bundle`, butt
 ends) under that stretch into `state.trunks`, which is cleared on each
-run. Past `TRUNK_MAX` (12) lanes the cables run together down the middle
+run. A group of more than `TRUNK_AT` lines between the same two anchors gets a
+trunk even with no other line beside it. Past `TRUNK_MAX` (12) lanes the cables run together down the middle
 of a `TRUNK_WEIGHT` band (`piece.together`) instead. Past `BUNDLE_AT`
 lanes of plain lines nothing moves. Lines switched off in the sidebar
 (layer not on the map) are left out of corridors. Along a straight run (`straightRuns()`:
