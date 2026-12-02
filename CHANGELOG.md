@@ -11,7 +11,7 @@ New:
   cable. Cables leaving a trunk together stay packed as a smaller trunk
   until they part, and each leaves from its own place, so cables turning
   off at a junction don't cross. Past twelve, they run together down its
-  middle.
+  middle. Resting the mouse on a trunk lists every cable on it.
 
 Fixed:
 

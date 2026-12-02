@@ -1319,13 +1319,16 @@
             var start = along(s.a, s.b, piece.from);
             var weight = piece.together ? TRUNK_WEIGHT : piece.trunk.width * TRUNK_LANE + 5;
             if (!trunk || !trunk.end.equals(start) || trunk.weight !== weight) {
-              trunk = { points: [start], offsets: [], weight: weight };
+              trunk = { points: [start], offsets: [], weight: weight, tracks: {} };
               trunks.push(trunk);
             } else if (k > 0 && trunk.offsets[trunk.offsets.length - 1] === piece.trunk.offset) {
               // Same place on the same segment: the path just goes on.
               trunk.points.pop();
               trunk.offsets.pop();
             }
+            // Every track on it, for its card.
+            trunk.tracks[ti] = true;
+            piece.with.forEach(function (other) { trunk.tracks[other] = true; });
             trunk.end = along(s.a, s.b, piece.to);
             trunk.points.push(trunk.end);
             trunk.offsets.push(piece.trunk.offset);
@@ -1369,10 +1372,17 @@
     });
     trunks.forEach(function (trunk) {
       var latlngs = shiftedPoints(trunk.points, trunk.offsets).map(function (p) { return map.unproject(p, zoom); });
-      L.polyline(latlngs, {
+      var band = L.polyline(latlngs, {
         // Darker than any grey cable on it, so the two aren't mixed up.
-        color: '#1d273b', opacity: 0.75, weight: trunk.weight, className: 'nbm-trunk', interactive: false, pane: 'nbmLines',
+        color: '#1d273b', opacity: 0.75, weight: trunk.weight, className: 'nbm-trunk', pane: 'nbmLines',
+        // In the editor the lines on it must stay in reach of the mouse.
+        interactive: !state.edit,
       }).addTo(state.trunks);
+      if (state.edit) { return; }
+      // The mouse on a trunk lists every cable in it and lights them up.
+      var members = [];
+      Object.keys(trunk.tracks).forEach(function (ti) { members = members.concat(tracks[ti].members); });
+      hoverCard(state, band, function () { return trunkCard(members); });
     });
   }
 
@@ -1771,6 +1781,15 @@
     }
     var url = entry.data.object && cardUrl(state, 'shape', entry.data.id);
     return url ? { key: url, url: url } : null;
+  }
+
+  // The card of a trunk: the lines on it (members: [{entry, span}]).
+  function trunkCard(members) {
+    var entries = [];
+    members.forEach(function (m) { if (entries.indexOf(m.entry) < 0) { entries.push(m.entry); } });
+    var title = t('Trunk: {cables}', { cables: plural(entries.length, '{count} cable', '{count} cables') });
+    var ids = entries.map(function (entry) { return entry.data.id; }).sort(function (a, b) { return a - b; });
+    return { key: 'trunk:' + ids.join(','), html: listCard(title, entries), highlight: members };
   }
 
   // The card of a junction: the lines running through it.

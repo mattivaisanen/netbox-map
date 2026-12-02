@@ -341,7 +341,9 @@ trunk even with no other line beside it. Cables leaving a trunk together
 stay packed on a smaller trunk until they part: a piece next to a trunk
 piece along the track, with only lines from that trunk beside it, is
 laid out again as a trunk (`pieceOffset(..., packed)`), repeated along
-every track until nothing changes. Past `TRUNK_MAX` (12) lanes the cables run together down the middle
+every track until nothing changes. Outside the editor the band takes the
+mouse: `trunkCard()` lists every line on it and lights them up (in the
+editor it stays out of the way of the lines on it). Past `TRUNK_MAX` (12) lanes the cables run together down the middle
 of a `TRUNK_WEIGHT` band (`piece.together`) instead. Past `BUNDLE_AT`
 lanes of plain lines nothing moves. Lines switched off in the sidebar
 (layer not on the map) are left out of corridors. Along a straight run (`straightRuns()`:

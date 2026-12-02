@@ -25,6 +25,7 @@ TEXTS = (
     gettext_noop('A line needs at least 2 points.'),
     gettext_noop('{cables} between {start} and {end}'),
     gettext_noop('Junction'),
+    gettext_noop('Trunk: {cables}'),
     gettext_noop('Place, address or lat, lon'),
     gettext_noop('lat, lon'),
     gettext_noop('Go to'),
