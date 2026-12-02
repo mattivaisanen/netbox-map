@@ -334,17 +334,20 @@ where the group runs together down a trunk's middle. Where more than
 `TRUNK_AT` (4) lanes of cable routes run, the piece is a trunk: the lanes
 keep their order (so cables leave it in order and don't cross at a T) but
 are packed `TRUNK_LANE` px apart, group lanes too, and the lowest track
-draws a dark band as wide as the packed lanes (class `nbm-trunk`, darker
-than grey cables so the two aren't confused) under that stretch into `state.trunks`, which is cleared on each
-run. A group of more than `TRUNK_AT` lines between the same two anchors gets a
+draws one pipe over that stretch, covering the packed lanes, into
+`state.trunks` (pane `nbmTrunks`, above the lines; cleared on each run):
+a dark edge (class `nbm-trunk`), then a fill in the cables' color when
+they all share one, else light grey. All edges are drawn before any fill
+so trunks joining end to end show no seam. The cables still run in their
+packed lanes underneath, so each comes out of the pipe in order. A group of more than `TRUNK_AT` lines between the same two anchors gets a
 trunk even with no other line beside it. Cables leaving a trunk together
 stay packed on a smaller trunk until they part: a piece next to a trunk
 piece along the track, with only lines from that trunk beside it, is
 laid out again as a trunk (`pieceOffset(..., packed)`), repeated along
-every track until nothing changes. Outside the editor the band takes the
+every track until nothing changes. Outside the editor the pipe takes the
 mouse: `trunkCard()` lists every line on it and lights them up (in the
 editor it stays out of the way of the lines on it). Past `TRUNK_MAX` (12) lanes the cables run together down the middle
-of a `TRUNK_WEIGHT` band (`piece.together`) instead. Past `BUNDLE_AT`
+of a `TRUNK_WEIGHT` pipe (`piece.together`) instead. Past `BUNDLE_AT`
 lanes of plain lines nothing moves. Lines switched off in the sidebar
 (layer not on the map) are left out of corridors. Along a straight run (`straightRuns()`:
 segments in a row going the same way, so a point placed mid-way doesn't

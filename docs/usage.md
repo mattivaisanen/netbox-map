@@ -27,7 +27,7 @@ The button under them goes back to the start view.
 - Lines that run between the same two markers or junctions are drawn side
   by side; more than eight are drawn as one thick bundle. Where more than
   four cable routes run together along the same way, they are combined
-  into a trunk (packed close on a dark band), and each leaves it in order.
+  into one pipe, and each cable shows again where it leaves the pipe.
   Resting the mouse on a trunk lists every cable on it and lights them up. Resting the mouse
   on them, or on a junction, lists the cables, bundles and circuits there
   and lights them up.

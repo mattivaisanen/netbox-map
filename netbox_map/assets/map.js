@@ -1317,7 +1317,7 @@
           // lanes there, as one path along the pieces in a row it leads.
           if (piece.trunk && piece.with.every(function (other) { return other > ti; })) {
             var start = along(s.a, s.b, piece.from);
-            var weight = piece.together ? TRUNK_WEIGHT : piece.trunk.width * TRUNK_LANE + 5;
+            var weight = piece.together ? TRUNK_WEIGHT : piece.trunk.width * TRUNK_LANE + 4;
             if (!trunk || !trunk.end.equals(start) || trunk.weight !== weight) {
               trunk = { points: [start], offsets: [], weight: weight, tracks: {} };
               trunks.push(trunk);
@@ -1370,19 +1370,31 @@
         member.span.laned = true;
       });
     });
+    // One pipe drawn over the cables it holds, so they show only where they
+    // leave it: in their color when they all share one, else light grey,
+    // with a dark edge. All edges first, so where one trunk joins the next
+    // no edge crosses the pipe.
     trunks.forEach(function (trunk) {
-      var latlngs = shiftedPoints(trunk.points, trunk.offsets).map(function (p) { return map.unproject(p, zoom); });
-      var band = L.polyline(latlngs, {
-        // Darker than any grey cable on it, so the two aren't mixed up.
-        color: '#1d273b', opacity: 0.75, weight: trunk.weight, className: 'nbm-trunk', pane: 'nbmLines',
-        // In the editor the lines on it must stay in reach of the mouse.
-        interactive: !state.edit,
+      trunk.latlngs = shiftedPoints(trunk.points, trunk.offsets).map(function (p) { return map.unproject(p, zoom); });
+      L.polyline(trunk.latlngs, {
+        color: '#1d273b', weight: trunk.weight + 2, className: 'nbm-trunk', interactive: false, pane: 'nbmTrunks',
       }).addTo(state.trunks);
-      if (state.edit) { return; }
-      // The mouse on a trunk lists every cable in it and lights them up.
+    });
+    trunks.forEach(function (trunk) {
       var members = [];
       Object.keys(trunk.tracks).forEach(function (ti) { members = members.concat(tracks[ti].members); });
-      hoverCard(state, band, function () { return trunkCard(members); });
+      var colors = members.map(function (m) {
+        var style = lineStyle(m.entry.data);
+        return style.className || style.color;
+      });
+      var common = colors.every(function (c) { return c === colors[0]; }) && colors[0].charAt(0) === '#';
+      var pipe = L.polyline(trunk.latlngs, {
+        color: common ? colors[0] : '#ced4da', weight: trunk.weight, pane: 'nbmTrunks',
+        // In the editor the lines under it must stay in reach of the mouse.
+        interactive: !state.edit,
+      }).addTo(state.trunks);
+      // The mouse on a trunk lists every cable in it and lights them up.
+      if (!state.edit) { hoverCard(state, pipe, function () { return trunkCard(members); }); }
     });
   }
 
@@ -2424,11 +2436,11 @@
     });
 
     // Layers of drawing, bottom up: images (Leaflet's overlay pane), areas
-    // and circles, the light behind lines under the mouse, lines,
-    // junctions, markers (Leaflet's marker pane), then names. Lines and junctions
+    // and circles, the light behind lines under the mouse, lines, trunks
+    // (over the lines they hold), the picked line, junctions, markers (Leaflet's marker pane), then names. Lines and junctions
     // above areas also take the mouse before them, so a cable under a
     // street can still be pointed at.
-    [['nbmAreas', 410], ['nbmHalo', 415], ['nbmLines', 420], ['nbmSelected', 425], ['nbmJunctions', 430], ['nbmLabels', 640]].forEach(function (pane) {
+    [['nbmAreas', 410], ['nbmHalo', 415], ['nbmLines', 420], ['nbmTrunks', 422], ['nbmSelected', 425], ['nbmJunctions', 430], ['nbmLabels', 640]].forEach(function (pane) {
       map.createPane(pane[0]).style.zIndex = pane[1];
     });
 
