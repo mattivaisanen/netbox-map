@@ -7,9 +7,11 @@ New:
 - **Suggest cables** also lists the wireless links between racks and
   devices on the map that have no line yet, after the cables of each pair.
 - More than four cables running together along the same way are combined
-  into a trunk: packed close on a grey band, so they look like one thick
-  cable. Each leaves the trunk from its own place, so cables turning off at
-  a junction don't cross. Past twelve, they run together down its middle.
+  into a trunk: packed close on a dark band, so they look like one thick
+  cable. Cables leaving a trunk together stay packed as a smaller trunk
+  until they part, and each leaves from its own place, so cables turning
+  off at a junction don't cross. Past twelve, they run together down its
+  middle.
 
 Fixed:
 
