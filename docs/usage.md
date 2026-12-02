@@ -26,8 +26,8 @@ The button under them goes back to the start view.
   given one, else the cable's color, else its status color.
 - Lines that run between the same two markers or junctions are drawn side
   by side; more than eight are drawn as one thick bundle. Where more than
-  four cable routes run together along the same way, they are drawn as
-  one trunk (a grey band) and fan out again where they part. Resting the mouse
+  four cable routes run together along the same way, they are combined
+  into a trunk (packed close on a grey band), and each leaves it in order. Resting the mouse
   on them, or on a junction, lists the cables, bundles and circuits there
   and lights them up.
 - On a turned map an arrow in the top-right corner points north.

@@ -278,7 +278,7 @@ pixels) and dashes the pieces inside. `assignLanes()` splits each line into span
 lines spanning the same two anchors a lane each; `OffsetLine` moves the
 projected points of a span sideways by lane × `LANE` px, with mitred
 corners. Over `BUNDLE_AT` lines in one span are drawn once, as a bundle.
-Junctions grow to cover the lane changes inside them. Pieces are
+Junctions are about as wide as the lanes running through them (`sizeJunctions()`: packed for a trunk, two lanes for a bundle, at least 3 px radius), in screen pixels, so they stay small when zoomed out. Pieces are
 recomputed when a line or an area changes (`relayout()` when the number
 of points changes). The areas above a level are worked out once per
 redraw (`coversAbove()`, cached in `state.covers`), each with a bounding
@@ -328,12 +328,19 @@ of their width, `LANE` px apart. `shiftedPoints()` turns the per-piece offsets i
 a path with mitred corners and gentle slants (`SLANT`, or twice the shift
 when that is longer) at lane changes; the result
 goes in `span.shifted` (as latlngs) and is drawn and highlighted instead
-of the span's own path, with the group lanes of `OffsetLine` on top. Where more than `TRUNK_AT` (4) lanes of cable
-routes would run, the piece is a trunk: every cable there moves to the
-middle of the group, and the lowest track draws a grey band
-(`TRUNK_WEIGHT`, class `nbm-bundle`) under that stretch into
-`state.trunks`, which is cleared on each run. Past `BUNDLE_AT` lanes of
-plain lines nothing moves. Along a straight run (`straightRuns()`:
+of the span's own path. Each group member's own lane is put into its
+`span.shifted` as well (`span.laned`, so `OffsetLine` adds none), except
+where the group runs together down a trunk's middle. Where more than
+`TRUNK_AT` (4) lanes of cable routes run, the piece is a trunk: the lanes
+keep their order (so cables leave it in order and don't cross at a T) but
+are packed `TRUNK_LANE` px apart, group lanes too, and the lowest track
+draws a grey band as wide as the packed lanes (class `nbm-bundle`, butt
+ends) under that stretch into `state.trunks`, which is cleared on each
+run. A group of more than `TRUNK_AT` lines between the same two anchors gets a
+trunk even with no other line beside it. Past `TRUNK_MAX` (12) lanes the cables run together down the middle
+of a `TRUNK_WEIGHT` band (`piece.together`) instead. Past `BUNDLE_AT`
+lanes of plain lines nothing moves. Lines switched off in the sidebar
+(layer not on the map) are left out of corridors. Along a straight run (`straightRuns()`:
 segments in a row going the same way, so a point placed mid-way doesn't
 break it) a line keeps the lane it has where the most lines run beside
 it, as long as every other line beside it on that run is one of those (all of them keep

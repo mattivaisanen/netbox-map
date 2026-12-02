@@ -6,13 +6,19 @@ New:
 
 - **Suggest cables** also lists the wireless links between racks and
   devices on the map that have no line yet, after the cables of each pair.
-- More than four cables running together along the same way are drawn as
-  one trunk, a grey band, and fan out where they part.
+- More than four cables running together along the same way are combined
+  into a trunk: packed close on a grey band, so they look like one thick
+  cable. Each leaves the trunk from its own place, so cables turning off at
+  a junction don't cross. Past twelve, they run together down its middle.
 
 Fixed:
 
 - A cable with a point in the middle of a straight run no longer jogs
   sideways there when another cable leaves the bundle.
+- Junctions are about as wide as the cables running through them, instead
+  of much bigger, also when zoomed out.
+- Cables hidden from the sidebar no longer leave their trunk on the map
+  or push the cables still shown into lanes.
 
 ## 0.1.0 (2026-12-01)
 
