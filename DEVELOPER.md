@@ -330,12 +330,15 @@ when that is longer) at lane changes; the result
 goes in `span.shifted` (as latlngs) and is drawn and highlighted instead
 of the span's own path. Each group member's own lane is put into its
 `span.shifted` as well (`span.laned`, so `OffsetLine` adds none), except
-along trunk pieces, where the whole group runs down the trunk's middle. Where more than `TRUNK_AT` (4) lanes of cable
-routes would run, the piece is a trunk: every cable there moves to the
-middle of the group, and the lowest track draws a grey band
-(`TRUNK_WEIGHT`, class `nbm-bundle`) under that stretch into
-`state.trunks`, which is cleared on each run. Past `BUNDLE_AT` lanes of
-plain lines nothing moves. Along a straight run (`straightRuns()`:
+where the group runs together down a trunk's middle. Where more than
+`TRUNK_AT` (4) lanes of cable routes run, the piece is a trunk: the lanes
+stay (so cables leave it in order and don't cross at a T), and the lowest
+track draws a grey band as wide as the lanes (class `nbm-bundle`, butt
+ends) under that stretch into `state.trunks`, which is cleared on each
+run. Past `TRUNK_MAX` (12) lanes the cables run together down the middle
+of a `TRUNK_WEIGHT` band (`piece.together`) instead. Past `BUNDLE_AT`
+lanes of plain lines nothing moves. Lines switched off in the sidebar
+(layer not on the map) are left out of corridors. Along a straight run (`straightRuns()`:
 segments in a row going the same way, so a point placed mid-way doesn't
 break it) a line keeps the lane it has where the most lines run beside
 it, as long as every other line beside it on that run is one of those (all of them keep

@@ -1125,7 +1125,8 @@
   // ordered across the way (pieceOffset) and spread out
   // LANE px apart around where they are now. Where a line changes lane it
   // moves over in a gentle slant. Where more than TRUNK_AT cables run
-  // together they run as one trunk; past BUNDLE_AT plain lines nothing is moved.
+  // side by side they are drawn on a trunk; past BUNDLE_AT plain lines
+  // nothing is moved.
   //
 
   // Lines closer than this (pixels) and nearly parallel run side by side.
@@ -1136,10 +1137,11 @@
   var CORRIDOR_MIN = 6;
   // Size of the grid cells used to find segments near each other (pixels).
   var CORRIDOR_CELL = 64;
-  // More cables than this side by side are drawn as one trunk: a wide grey
-  // band with the cables run together down its middle. They fan out again
-  // into lanes where fewer run together.
+  // More cables than this side by side are drawn as one trunk: a grey band
+  // under their lanes, which they leave from their own lanes. Past
+  // TRUNK_MAX they run together down the middle of a TRUNK_WEIGHT band.
   var TRUNK_AT = 4;
+  var TRUNK_MAX = 12;
   var TRUNK_WEIGHT = 11;
 
   function assignCorridors(state) {
@@ -1147,12 +1149,14 @@
     var zoom = map.getZoom();
     var tracks = [];
     eachLine(state, function (entry) {
+      // Hidden lines (switched off in the sidebar) take no lanes or trunks.
+      var shown = map.hasLayer(entry.layer);
       (entry.spans || []).forEach(function (span) {
         span.shifted = null;
         span.alongside = false;
         span.laned = false;     // its lane is in span.shifted already
         // A group of lines between the same anchors is one track, led by its first line.
-        if (span.group && !span.leader) { return; }
+        if (!shown || (span.group && !span.leader)) { return; }
         tracks.push({
           entry: entry, span: span, latlngs: spanPath(entry, span),
           members: span.group ? state.groups[span.group] : [{ entry: entry, span: span }],
@@ -1229,6 +1233,8 @@
           var lane = pieceOffset(tracks, ti, s, (cuts[k] + cuts[k + 1]) / 2, piece.with);
           piece.offset = lane.offset;
           piece.trunk = lane.trunk;
+          // So many that they run together down the trunk's middle.
+          piece.together = !!lane.trunk && lane.trunk.width > TRUNK_MAX;
           s.pieces.push(piece);
         }
       });
@@ -1239,10 +1245,10 @@
       // leaving one by one then don't make the others shift over and back,
       // and a line running on alone keeps its lane to its next corner, which
       // takes up the change. Otherwise each piece has its own lane, with
-      // slants in between. Trunk pieces are left as they are.
+      // slants in between. Where cables run together nothing changes.
       straightRuns(track.segments).forEach(function (run) {
         var pieces = [];
-        run.forEach(function (s) { pieces = pieces.concat(s.pieces.filter(function (p) { return !p.trunk; })); });
+        run.forEach(function (s) { pieces = pieces.concat(s.pieces.filter(function (p) { return !p.together; })); });
         if (!pieces.length) { return; }
         var widest = pieces.reduce(function (best, p) { return p.with.length > best.with.length ? p : best; }, pieces[0]);
         var nested = widest.offset && pieces.every(function (p) {
@@ -1253,7 +1259,7 @@
       var moved = false;
       var points = [];
       var offsets = [];
-      var inTrunk = [];    // per offset: whether that piece is in a trunk
+      var together = [];   // per offset: whether it runs together in a trunk
       var trunk = null;
       var beside = false;
       track.segments.forEach(function (s) {
@@ -1262,45 +1268,45 @@
           if (piece.offset) { moved = true; }
           if (piece.with.length) { beside = true; }
           // Inside a segment, a new point only where the offset changes.
-          if (k === 0 || piece.offset !== offsets[offsets.length - 1] || !!piece.trunk !== inTrunk[inTrunk.length - 1]) {
+          if (k === 0 || piece.offset !== offsets[offsets.length - 1] || piece.together !== together[together.length - 1]) {
             points.push(along(s.a, s.b, piece.from));
             offsets.push(piece.offset);
-            inTrunk.push(!!piece.trunk);
+            together.push(piece.together);
           }
-          // A trunk is drawn once, by the lowest track in it, as one path
-          // along the pieces in a row it leads.
+          // A trunk is drawn once, by the lowest track in it, under all the
+          // lanes there, as one path along the pieces in a row it leads.
           if (piece.trunk && piece.with.every(function (other) { return other > ti; })) {
             var start = along(s.a, s.b, piece.from);
-            if (!trunk || !trunk.end.equals(start)) {
-              trunk = { points: [start], offsets: [] };
+            var weight = piece.together ? TRUNK_WEIGHT : piece.trunk.width * LANE + 2;
+            if (!trunk || !trunk.end.equals(start) || trunk.weight !== weight) {
+              trunk = { points: [start], offsets: [], weight: weight };
               trunks.push(trunk);
-            } else if (trunk.points.length > 1 && trunk.offsets[trunk.offsets.length - 1] === piece.offset &&
-                       k > 0) {
-              // Same lane on the same segment: the path just goes on.
+            } else if (k > 0 && trunk.offsets[trunk.offsets.length - 1] === piece.trunk.offset) {
+              // Same place on the same segment: the path just goes on.
               trunk.points.pop();
               trunk.offsets.pop();
             }
             trunk.end = along(s.a, s.b, piece.to);
             trunk.points.push(trunk.end);
-            trunk.offsets.push(piece.offset);
+            trunk.offsets.push(piece.trunk.offset);
           }
         });
       });
       // Beside others somewhere, even where it isn't moved: drawn thinner.
       if (beside) { track.members.forEach(function (member) { member.span.alongside = true; }); }
-      var trunked = inTrunk.indexOf(true) >= 0;
+      var trunked = together.indexOf(true) >= 0;
       if (!moved && !trunked) { return; }
       points.push(track.points[track.points.length - 1]);
       // Lines in the track's group take the same path, reversed for lines
-      // drawn the other way. Their own lanes go in too, except in a trunk,
-      // where the whole group runs together down the middle.
+      // drawn the other way. Their own lanes go in too, except where they
+      // run together down a trunk's middle.
       var first = track.latlngs[0];
       var last = track.latlngs[track.latlngs.length - 1];
       var paths = {};
       function pathFor(lane) {
         if (!paths[lane]) {
           paths[lane] = shiftedPoints(points, offsets.map(function (offset, i) {
-            return inTrunk[i] ? offset : offset + lane * LANE;
+            return together[i] ? offset : offset + lane * LANE;
           })).map(function (p) { return map.unproject(p, zoom); });
         }
         return paths[lane];
@@ -1323,8 +1329,9 @@
     });
     trunks.forEach(function (trunk) {
       var latlngs = shiftedPoints(trunk.points, trunk.offsets).map(function (p) { return map.unproject(p, zoom); });
-      L.polyline(latlngs, { color: '#5f6b7a', weight: TRUNK_WEIGHT, className: 'nbm-bundle', interactive: false, pane: 'nbmLines' })
-        .addTo(state.trunks);
+      L.polyline(latlngs, {
+        color: '#5f6b7a', weight: trunk.weight, lineCap: 'butt', className: 'nbm-bundle', interactive: false, pane: 'nbmLines',
+      }).addTo(state.trunks);
     });
   }
 
@@ -1406,12 +1413,12 @@
     if (here.length < 2) { return { offset: 0 }; }
     here.forEach(function (h) { if (h.track !== ti) { others.push(h.track); } });
     var middle = here.reduce(function (sum, h) { return sum + h.side; }, 0) / here.length;
-    if (width > TRUNK_AT && tracks[ti].route === true) {
-      // A trunk: all run together down the middle.
-      return { offset: Math.abs(middle) < 1 ? 0 : Math.round(middle * 10) / 10, trunk: true };
-    }
-    // Too many plain lines for lanes: they stay as they are.
-    if (width > BUNDLE_AT) { return { offset: 0 }; }
+    var trunk = width > TRUNK_AT && tracks[ti].route === true ? {
+      offset: Math.abs(middle) < 1 ? 0 : Math.round(middle * 10) / 10, width: width,
+    } : null;
+    // Too many lines for lanes: plain lines stay as they are; cables run
+    // together down the middle of a trunk.
+    if (width > (trunk ? TRUNK_MAX : BUNDLE_AT)) { return { offset: trunk ? trunk.offset : 0, trunk: trunk }; }
     // Everything is measured across this segment's own way (to its left).
     var order = here.map(function (h) {
       return { track: h.track, index: h.index, same: h.same, across: h.side };
@@ -1435,7 +1442,7 @@
       used += w;
     });
     // A move under a pixel isn't worth a bend.
-    return { offset: Math.abs(mine) < 1 ? 0 : Math.round(mine * 10) / 10 };
+    return { offset: Math.abs(mine) < 1 ? 0 : Math.round(mine * 10) / 10, trunk: trunk };
   }
 
   // A track's segments in runs that go the same way (null segments, too
