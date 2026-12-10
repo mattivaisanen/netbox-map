@@ -2402,6 +2402,30 @@
     cards.forEach(function (card) { observer.observe(card); });
   }
 
+  // A small map inside another object's page (inc/map_embed.html) lets the
+  // mouse wheel scroll the page: otherwise scrolling past the card zooms the
+  // map instead, far out of the area or in past its background, and the page
+  // stops scrolling. Ctrl (or Cmd) + wheel zooms the map, as on most sites;
+  // a plain wheel shows a short hint and the page scrolls on.
+  function guardWheel(map, element, step) {
+    var hint = L.DomUtil.create('div', 'nbm-wheel-hint', element);
+    hint.textContent = t('Use Ctrl + scroll to zoom the map');
+    var hideTimer = null;
+    L.DomEvent.on(element, 'wheel', function (event) {
+      if (!(event.ctrlKey || event.metaKey)) {
+        hint.classList.add('nbm-shown');
+        clearTimeout(hideTimer);
+        hideTimer = setTimeout(function () { hint.classList.remove('nbm-shown'); }, 1200);
+        return;   // not handled: the page scrolls
+      }
+      // Ctrl + wheel would zoom the whole page; zoom the map one step instead.
+      L.DomEvent.preventDefault(event);
+      hint.classList.remove('nbm-shown');
+      var zoom = map.getZoom() + (event.deltaY < 0 ? step : -step);
+      map.setZoomAround(map.mouseEventToContainerPoint(event), zoom);
+    });
+  }
+
   function render(element, data, options) {
     options = options || {};
     var edit = !!options.edit;
@@ -2424,7 +2448,11 @@
     }
     var rotation = ((data.rotation || 0) % 360 + 360) % 360;
     if (rotation) { mapOptions.crs = turnedCrs(mapOptions.crs || L.CRS.EPSG3857, rotation); }
+    // A small map in another object's page leaves the wheel to the page.
+    var embedded = element.classList.contains('nbm-compact');
+    if (embedded) { mapOptions.scrollWheelZoom = false; }
     var map = L.map(element, mapOptions);
+    if (embedded) { guardWheel(map, element, step); }
     if (rotation) { map.getBoundsZoom = getBoundsZoom; }
     if (map.attributionControl) { map.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>'); }
 

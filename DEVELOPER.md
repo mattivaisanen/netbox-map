@@ -118,6 +118,11 @@ out). The page embeds it with `json_script` and calls
 - **Image-only maps** use `L.CRS.Simple`, so one map unit is one pixel of
   the image. An overlay without corners is drawn at `[0, 0]`–`[height,
   width]`.
+- **Embedded maps** (`inc/map_embed.html`, class `nbm-compact`) turn off
+  Leaflet's wheel zoom (`guardWheel()`): a plain wheel scrolls the page
+  and shows a short hint, Ctrl/Cmd + wheel zooms one step. Without this,
+  scrolling past the card zoomed the map out of the area or in past its
+  background, which looked like the background going black.
 - **Fitting:** everything placed is added to one bounds and the map starts
   with `fitBounds()`. A circle's bounds are worked out by hand, because
   Leaflet needs the map's view to compute them and the view isn't set yet.
