@@ -128,6 +128,7 @@ TEXTS = (
     gettext_noop('Save the map as a file'),
     gettext_noop('{count} background pictures could not be read from their server and are missing from the file.'),
     gettext_noop('Saving the map failed: {error}'),
+    gettext_noop('Use Ctrl + scroll to zoom the map'),
 )
 
 

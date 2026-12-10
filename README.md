@@ -43,7 +43,8 @@ The same object can be on several maps, for example on a building overview
 and on its floor plan.
 
 A map can be assigned to a region, site group, site or location, and then
-shows on that object's page. Every object on a map gets a **Show on map**
+shows on that object's page. The map card there leaves scrolling to the page; hold
+Ctrl (Cmd on a Mac) while scrolling to zoom it. Every object on a map gets a **Show on map**
 button, and a device that isn't on a map itself is found through its rack,
 location or site.
 
