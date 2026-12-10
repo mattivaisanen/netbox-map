@@ -118,7 +118,11 @@ out). The page embeds it with `json_script` and calls
 - **Image-only maps** use `L.CRS.Simple`, so one map unit is one pixel of
   the image. An overlay without corners is drawn at `[0, 0]`–`[height,
   width]`.
-- **Embedded maps** (`inc/map_embed.html`, class `nbm-compact`) turn off
+- **Embedded maps** start only when their card is on screen
+  (`renderWhenShown()`, IntersectionObserver). Chrome and Edge left the
+  background (tiles, vector map, overlay images) black in a map started
+  below the visible part of the page; markers still showed.
+- **Embedded maps** (`inc/map_embed.html`, class `nbm-compact`) also turn off
   Leaflet's wheel zoom (`guardWheel()`): a plain wheel scrolls the page
   and shows a short hint, Ctrl/Cmd + wheel zooms one step. Without this,
   scrolling past the card zoomed the map out of the area or in past its

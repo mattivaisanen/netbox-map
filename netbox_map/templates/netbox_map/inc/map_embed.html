@@ -14,7 +14,8 @@
     <div id="nbm-embed-{{ entry.map.pk }}" class="nbm-map nbm-compact"></div>
     {{ entry.data|json_script:entry.data_id }}
     <script>
-      NetBoxMap.render(
+      // Started once the card scrolls into view (see map.js renderWhenShown).
+      NetBoxMap.renderWhenShown(
         document.getElementById('nbm-embed-{{ entry.map.pk }}'),
         JSON.parse(document.getElementById('{{ entry.data_id }}').textContent)
       );

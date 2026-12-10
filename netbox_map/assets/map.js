@@ -3899,5 +3899,19 @@
     document.addEventListener('keydown', function (event) { if (event.key === 'Escape') { close(); } });
   }
 
-  window.NetBoxMap = { render: render, thumbnails: thumbnails };
+  // Draws a map in another object's page (inc/map_embed.html) once its card
+  // is on screen. Chrome and Edge leave the background (tiles, vector map,
+  // overlay images) black in a map that was started below the visible part
+  // of the page, while markers still show; a map started on screen is fine.
+  function renderWhenShown(element, data, options) {
+    if (!('IntersectionObserver' in window)) { render(element, data, options); return; }
+    var observer = new IntersectionObserver(function (entries) {
+      if (!entries.some(function (entry) { return entry.isIntersecting; })) { return; }
+      observer.disconnect();
+      render(element, data, options);
+    });
+    observer.observe(element);
+  }
+
+  window.NetBoxMap = { render: render, renderWhenShown: renderWhenShown, thumbnails: thumbnails };
 })();
