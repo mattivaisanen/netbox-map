@@ -132,3 +132,9 @@
 /* Labels that can be dragged (editor), and none in the way of a drawing tool. */
 .nbm-label-move { cursor: move; }
 .nbm-tool-on .nbm-label-move { pointer-events: none; }
+
+/* Embedded maps (map.js guardWheel): the hint shown when the wheel scrolls the page past the map. */
+.nbm-wheel-hint { position: absolute; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center;
+  background: rgba(0, 0, 0, .45); color: #fff; font-size: 1rem; font-weight: 600; pointer-events: none;
+  opacity: 0; transition: opacity .2s; }
+.nbm-wheel-hint.nbm-shown { opacity: 1; }
