@@ -220,7 +220,8 @@ class APITests(TestCase):
         hide = reverse('plugins-api:netbox_map-api:map-hide-cable-suggestions', args=[map_.pk])
         route = {'type': 'dcim.cable', 'id': loose.pk}
         self.assertEqual(self.client.post(hide, {'routes': [route], 'hidden': True}, format='json').status_code, 200)
-        self.assertEqual(self.client.get(url).json()['results'][0]['cables'], 0)
+        # It was the pair's last suggestion, so the pair is gone from the list.
+        self.assertEqual(self.client.get(url).json()['results'], [])
         self.assertEqual(self.client.get(url).json()['hidden'], 1)
         self.assertEqual([r['id'] for r in self.client.get(url, {'hidden': 'true'}).json()['results']], [loose.pk])
         self.client.post(hide, {'routes': [route], 'hidden': False}, format='json')
