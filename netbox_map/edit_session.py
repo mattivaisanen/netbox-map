@@ -26,7 +26,7 @@ from .models import Map, MapMarker, MapOverlay, MapShape
 
 # The map's own fields that the editor changes; its name, parent and other
 # fields are edited in NetBox's form and are left alone.
-MAP_FIELDS = ('default_x', 'default_y', 'default_zoom', 'rotation', 'layer_offsets')
+MAP_FIELDS = ('default_x', 'default_y', 'default_zoom', 'rotation', 'layer_offsets', 'hidden_suggestions')
 
 # Put back in this order: a marker that moves back drags the lines attached
 # to it along, and the lines' own copies then win.

@@ -426,6 +426,17 @@ each end's cached `_interface_a_device`/`_interface_b_device` and its rack
 the same way, listed after the pair's cables (`wireless` counts them), and
 saved straight, without `adoptPaths()`.
 
+Hidden suggestions are kept on the map itself, in `Map.hidden_suggestions`
+(`{"dcim.cable": [ids], "dcim.cablebundle": [...], "wireless.wirelesslink":
+[...]}`), and left out like routed ones; a hidden bundle hides its cables.
+They are changed only through `maps/<id>/cable-suggestions/hide/`
+(`cable_suggestions.set_hidden()`), which needs change permission on the
+map and saves it with a change log entry. `?hidden=true` on the list lists
+the hidden ones instead, so the editor can show them again. Editing's
+Discard puts the field back too (it is in `edit_session.MAP_FIELDS`).
+Cables with a termination on a `FrontPort` (patch cords) are excluded with
+one subquery unless `suggest_front_ports` is on.
+
 The same naming is used wherever cables are listed. `viewer.route_name()`
 gives cable routes "label · ends" for the sidebar and popups, with all
 ends of a map's cables loaded in one batch (`cable_search.prefetch_ends()`).

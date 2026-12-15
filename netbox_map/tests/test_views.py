@@ -162,7 +162,7 @@ class APITests(TestCase):
         port = {}
         for panel in panels:
             for n in range(1, 5):
-                port[panel.name, n] = FrontPort.objects.create(device=panel, name=str(n), type='8p8c')
+                port[panel.name, n] = RearPort.objects.create(device=panel, name=str(n), type='8p8c', positions=1)
         bundle = CableBundle.objects.create(name='Trunk R1-R2')
         cables = []
         for n in (1, 2, 3):
@@ -214,6 +214,25 @@ class APITests(TestCase):
         device_marker = MapMarker.objects.create(map=map_, object=panels[1], x=2, y=0)
         found = self.client.get(url).json()['results']
         self.assertEqual((found[0]['a'], found[0]['b']), (markers[0].pk, device_marker.pk))
+
+        # A hidden cable is not suggested again; shown again, it is.
+        loose = Cable.objects.get(label='')
+        hide = reverse('plugins-api:netbox_map-api:map-hide-cable-suggestions', args=[map_.pk])
+        route = {'type': 'dcim.cable', 'id': loose.pk}
+        self.assertEqual(self.client.post(hide, {'routes': [route], 'hidden': True}, format='json').status_code, 200)
+        self.assertEqual(self.client.get(url).json()['results'][0]['cables'], 0)
+        self.assertEqual(self.client.get(url).json()['hidden'], 1)
+        self.assertEqual([r['id'] for r in self.client.get(url, {'hidden': 'true'}).json()['results']], [loose.pk])
+        self.client.post(hide, {'routes': [route], 'hidden': False}, format='json')
+        self.assertEqual(self.client.get(url).json()['results'][0]['cables'], 1)
+
+        # Patch cords (an end on a front port) are left out unless the
+        # setting asks for them.
+        fronts = [FrontPort.objects.create(device=panel, name='f1', type='8p8c') for panel in panels]
+        Cable(a_terminations=[fronts[0]], b_terminations=[fronts[1]]).save()
+        self.assertEqual(self.client.get(url).json()['results'][0]['cables'], 1)
+        with override_settings(PLUGINS_CONFIG={'netbox_map': {'suggest_front_ports': True}}):
+            self.assertEqual(self.client.get(url).json()['results'][0]['cables'], 2)
 
         # Users who may not see the racks get no suggestions.
         viewer = make_user('viewer')

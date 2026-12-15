@@ -1,5 +1,6 @@
 """REST API: /api/plugins/map/."""
 from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -24,8 +25,29 @@ class MapViewSet(NetBoxModelViewSet):
         """
         Cables in NetBox between racks or devices on this map that have no
         line on it yet, grouped by the two markers they connect. Read only.
+        With ?hidden=true: the suggestions hidden on this map instead.
         """
-        return Response({'results': cable_suggestions.suggestions(self.get_object(), request.user)})
+        map_ = self.get_object()
+        if request.query_params.get('hidden') in ('true', '1'):
+            return Response({'results': cable_suggestions.hidden_routes(map_, request.user)})
+        hidden = sum(len(ids) for ids in (map_.hidden_suggestions or {}).values())
+        return Response({'results': cable_suggestions.suggestions(map_, request.user), 'hidden': hidden})
+
+    @action(detail=True, methods=['post'], url_path='cable-suggestions/hide')
+    def hide_cable_suggestions(self, request, pk=None):
+        """
+        Hides suggestions on this map so they are not listed again, or shows
+        them again: {"routes": [{"type": "dcim.cable", "id": 12}], "hidden": true}.
+        Needs permission to change the map.
+        """
+        map_ = self.get_object()
+        if not request.user.has_perm('netbox_map.change_map', map_):
+            raise PermissionDenied()
+        routes = request.data.get('routes')
+        if not isinstance(routes, list) or not all(isinstance(route, dict) for route in routes):
+            raise ValidationError({'routes': 'A list of {"type": ..., "id": ...}.'})
+        cable_suggestions.set_hidden(map_, routes, bool(request.data.get('hidden', True)))
+        return Response({'hidden_suggestions': map_.hidden_suggestions})
 
 
 class MapOverlayViewSet(NetBoxModelViewSet):
