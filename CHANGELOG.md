@@ -12,6 +12,11 @@ New:
   cables turning off at a junction don't cross; cables leaving together
   stay in a smaller pipe until they part. Resting the mouse on a trunk
   lists every cable in it.
+- **Suggest cables** can hide a suggestion, or all suggestions between two
+  markers, so they are not listed again on that map. Hidden ones can be
+  shown again from the bottom of the list.
+- Cables on front ports (patch cords) are no longer suggested. The new
+  `suggest_front_ports` setting brings them back.
 
 Fixed:
 

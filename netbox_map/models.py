@@ -44,6 +44,9 @@ ROUTE_TYPES = (
 # The map's own parts can't be markers.
 MAP_PARTS = ('mapmarker', 'mapoverlay', 'mapshape')
 
+# What Suggest cables offers, and so what a map can hide from it.
+SUGGESTION_TYPES = ('dcim.cable', 'dcim.cablebundle', 'wireless.wirelesslink')
+
 ROUTE_MODELS = (('dcim', 'cable'), ('dcim', 'cablebundle'), ('circuits', 'circuit'), ('wireless', 'wirelesslink'))
 
 
@@ -102,6 +105,10 @@ class Map(NetBoxModel):
     # How far each background layer is moved to line up with the others,
     # by layer name: {"Satellite": [east, north]} in meters.
     layer_offsets = models.JSONField(verbose_name=_('layer offsets'), default=dict, blank=True)
+    # Cable suggestions the user hid, so the editor's Suggest cables never
+    # lists them again, by type: {"dcim.cable": [12, 13], "dcim.cablebundle":
+    # [4], "wireless.wirelesslink": [7]}. See cable_suggestions.py.
+    hidden_suggestions = models.JSONField(verbose_name=_('hidden suggestions'), default=dict, blank=True)
 
     clone_fields = ('parent', 'base_layer', 'scope_type', 'scope_id', 'rotation')
 
@@ -140,6 +147,16 @@ class Map(NetBoxModel):
         )):
             raise ValidationError({'layer_offsets': _(
                 'Layer offsets look like {"Satellite": [1.5, -0.5]}: meters east and north, at most 1000.'
+            )})
+        hidden = self.hidden_suggestions
+        if hidden and not (isinstance(hidden, dict) and all(
+            name in SUGGESTION_TYPES and isinstance(ids, list)
+            and all(isinstance(pk, int) and not isinstance(pk, bool) for pk in ids)
+            for name, ids in hidden.items()
+        )):
+            raise ValidationError({'hidden_suggestions': _(
+                'Hidden suggestions look like {"dcim.cable": [12, 13]}: object IDs by type '
+                '(dcim.cable, dcim.cablebundle or wireless.wirelesslink).'
             )})
 
     @property

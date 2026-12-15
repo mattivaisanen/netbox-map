@@ -3684,8 +3684,10 @@
   // API). Lists them by the two markers they connect; Add draws one line,
   // Add all every line of the pair. Cable lines run straight from marker to
   // marker, or along the path other lines between the same two markers
-  // already take; wireless links always straight. The page reloads when
-  // the list is closed after something was added.
+  // already take; wireless links always straight. Hide (or Hide all) keeps
+  // a suggestion off the list for good on this map; "Show hidden" lists
+  // them to show one again. The page reloads when the list is closed after
+  // something was added.
   function suggestCables(state) {
     var data = state.data;
     var map = state.map;
@@ -3735,7 +3737,30 @@
       button.innerHTML = '<i class="mdi mdi-check"></i> ' + escapeHtml(t('Added'));
     }
 
-    // One row per route: its name, where it runs, and an Add button.
+    // Hides routes on this map (or shows them again), saved at once.
+    function setHidden(routes, hidden) {
+      return api('POST', data.api.hide_suggestions, {
+        routes: routes.map(function (route) { return { type: route.type, id: route.id }; }),
+        hidden: hidden,
+      });
+    }
+
+    // A small icon button that hides `routes` and then removes `element`
+    // (a route's row, or a whole pair) from the list.
+    function hideButton(parent, routes, element, title) {
+      var hide = L.DomUtil.create('button', 'btn btn-sm btn-ghost-secondary px-1', parent);
+      hide.type = 'button';
+      hide.title = title;
+      hide.setAttribute('aria-label', title);
+      hide.innerHTML = '<i class="mdi mdi-eye-off-outline" aria-hidden="true"></i>';
+      hide.addEventListener('click', function () {
+        hide.disabled = true;
+        setHidden(routes, true).then(function () { element.remove(); }, function (error) { hide.disabled = false; failed(error); });
+      });
+      return hide;
+    }
+
+    // One row per route: its name, where it runs, and Add and Hide buttons.
     function routeRow(list, group, route) {
       var row = L.DomUtil.create('div', 'list-group-item d-flex align-items-start gap-2 py-1 px-2', list);
       var text = L.DomUtil.create('div', 'flex-grow-1', row);
@@ -3751,16 +3776,60 @@
         add.disabled = true;
         addRoute(group, route).then(function () { done(add); }, function (error) { add.disabled = false; failed(error); });
       });
+      hideButton(row, [route], row, t('Hide: never suggest this again on this map'));
       return add;
     }
 
-    function show(groups) {
+    // The hidden suggestions, each with a button to show it again.
+    function showHidden() {
+      body.innerHTML = '<div class="text-secondary small p-2">' + escapeHtml(t('Looking for cables…')) + '</div>';
+      api('GET', data.api.cable_suggestions + '?hidden=true').then(function (json) {
+        body.innerHTML = '';
+        L.DomUtil.create('div', 'small fw-bold px-2', body).textContent = t('Hidden suggestions');
+        var list = L.DomUtil.create('div', 'list-group list-group-flush nbm-results', body);
+        json.results.forEach(function (route) {
+          var row = L.DomUtil.create('div', 'list-group-item d-flex align-items-start gap-2 py-1 px-2', list);
+          var text = L.DomUtil.create('div', 'flex-grow-1', row);
+          var name = L.DomUtil.create('a', '', text);
+          name.href = route.url;
+          name.target = '_blank';
+          name.textContent = route.display;
+          L.DomUtil.create('div', 'small text-secondary', text).textContent = route.detail;
+          var unhide = L.DomUtil.create('button', 'btn btn-sm btn-outline-secondary', row);
+          unhide.type = 'button';
+          unhide.textContent = t('Show again');
+          unhide.addEventListener('click', function () {
+            unhide.disabled = true;
+            setHidden([route], false).then(function () { row.remove(); }, function (error) { unhide.disabled = false; failed(error); });
+          });
+        });
+        if (!json.results.length) {
+          L.DomUtil.create('div', 'text-secondary small p-2', body).textContent = t('Nothing is hidden.');
+        }
+        var back = L.DomUtil.create('button', 'btn btn-sm btn-link px-2', body);
+        back.type = 'button';
+        back.textContent = t('Back');
+        back.addEventListener('click', load);
+      }, function (error) { close(); failed(error); });
+    }
+
+    // "Show hidden (n)" under the list, when anything is hidden.
+    function hiddenLink(count) {
+      if (!count) { return; }
+      var link = L.DomUtil.create('button', 'btn btn-sm btn-link px-2', body);
+      link.type = 'button';
+      link.textContent = plural(count, 'Show {count} hidden suggestion', 'Show {count} hidden suggestions');
+      link.addEventListener('click', showHidden);
+    }
+
+    function show(groups, hiddenCount) {
       // Only pairs whose two markers are drawn here (the user may see them).
       groups = groups.filter(function (g) { return state.markers[g.a] && state.markers[g.b]; });
       body.innerHTML = '';
       if (!groups.length) {
         body.innerHTML = '<div class="text-secondary small p-2">' +
           escapeHtml(t('Nothing to suggest: every cable and wireless link between racks and devices on this map has a line.')) + '</div>';
+        hiddenLink(hiddenCount);
         return;
       }
       groups.forEach(function (group) {
@@ -3780,6 +3849,7 @@
         var list = L.DomUtil.create('div', 'list-group list-group-flush nbm-results', section);
         var buttons = group.routes.map(function (route) { return routeRow(list, group, route); });
         if (group.routes.length < 2) { return; }
+        hideButton(title, group.routes, section, t('Hide all: never suggest these again on this map'));
         // Add all: one after the other, so the lines share one path.
         var all = L.DomUtil.create('button', 'btn btn-sm btn-primary', title);
         all.type = 'button';
@@ -3795,9 +3865,14 @@
           chain.then(function () { done(all); }, function (error) { all.disabled = false; failed(error); });
         });
       });
+      hiddenLink(hiddenCount);
     }
 
-    api('GET', data.api.cable_suggestions).then(function (json) { show(json.results); }, function (error) { close(); failed(error); });
+    function load() {
+      body.innerHTML = '<div class="text-secondary small p-2">' + escapeHtml(t('Looking for cables…')) + '</div>';
+      api('GET', data.api.cable_suggestions).then(function (json) { show(json.results, json.hidden); }, function (error) { close(); failed(error); });
+    }
+    load();
   }
 
   var MENU_KINDS = [

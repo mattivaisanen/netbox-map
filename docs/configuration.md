@@ -11,6 +11,7 @@ Settings live under `PLUGINS_CONFIG['netbox_map']` in NetBox's
 | `geocoder_url` | string | `'https://nominatim.openstreetmap.org/search'` | Address of a [Nominatim](https://nominatim.org)-compatible search, used by the place box in the map editor. The browser calls it directly. Empty: the box accepts only coordinates. |
 | `hover_fields` | dict | `{}` | Details on the card shown when the mouse rests on a marker or a cable route, per object type. See below. |
 | `rack_elevation` | boolean | `True` | Show a rack's front elevation on its card. |
+| `suggest_front_ports` | boolean | `False` | **Suggest cables** also lists cables with an end on a front port (patch cords). Off: only cables between rear ports, interfaces and other ports are suggested. |
 
 Image-only maps never load tiles.
 

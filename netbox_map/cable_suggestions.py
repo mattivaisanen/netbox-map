@@ -10,8 +10,14 @@ cable between two devices in two placed racks is found even when the
 devices themselves aren't on the map. Wireless links are found the same
 way through the device NetBox keeps for each end.
 
-Nothing is written here: this only reads. The editor saves the lines it
-draws through the REST API like any other line.
+A suggestion the user hides is kept on the map (Map.hidden_suggestions)
+and never listed again until it is shown again; set_hidden() is the only
+thing here that writes. The editor saves the lines it draws through the
+REST API like any other line.
+
+Cables with an end on a front port (patch cords) are left out unless the
+`suggest_front_ports` setting is on: most people draw the trunks between
+patch panels, not every patch cord.
 """
 from collections import defaultdict
 
@@ -19,7 +25,8 @@ from django.contrib.contenttypes.models import ContentType
 from django.db.models import Q
 from django.utils.translation import ngettext
 
-from dcim.models import Cable, CableBundle, CableTermination, Device, Rack
+from dcim.models import Cable, CableBundle, CableTermination, Device, FrontPort, Rack
+from netbox.plugins import get_plugin_config
 from wireless.models import WirelessLink
 
 from . import cable_search, wireless_search
@@ -49,6 +56,16 @@ def _anchors(map_, user):
     racks = {pk: racks[pk] for pk in visible_racks}
     devices = {pk: devices[pk] for pk in visible_devices}
     return racks, devices
+
+
+# Suggestion type (as the API names it) -> model.
+TYPES = {'dcim.cable': Cable, 'dcim.cablebundle': CableBundle, 'wireless.wirelesslink': WirelessLink}
+
+
+def _hidden(map_):
+    """{model: set of IDs} of the suggestions hidden on the map."""
+    stored = map_.hidden_suggestions or {}
+    return {model: set(stored.get(name, ())) for name, model in TYPES.items()}
 
 
 def _routed(map_):
@@ -136,11 +153,18 @@ def suggestions(map_, user):
     if len(racks) + len(devices) < 2:
         return []
     routed = _routed(map_)
+    hidden = _hidden(map_)
     visible = (
         Cable.objects.restrict(user, 'view')
-        .exclude(pk__in=routed[Cable])
-        .exclude(bundle_id__in=routed[CableBundle])
+        .exclude(pk__in=routed[Cable] | hidden[Cable])
+        .exclude(bundle_id__in=routed[CableBundle] | hidden[CableBundle])
     )
+    if not get_plugin_config('netbox_map', 'suggest_front_ports'):
+        # Patch cords: any cable with an end on a front port.
+        front_port = ContentType.objects.get_for_model(FrontPort)
+        visible = visible.exclude(
+            pk__in=CableTermination.objects.filter(termination_type=front_port).values('cable_id')
+        )
     pairs = _pairs(visible, racks, devices)
     cables = list(
         visible.filter(pk__in=list(pairs)[:MAX_CABLES]).select_related('bundle').order_by('pk')
@@ -171,7 +195,7 @@ def suggestions(map_, user):
         groups[key]['routes'].insert(0, _bundle_route(bundle, len(members)))
 
     # Wireless links, after the cables of their pair.
-    links = WirelessLink.objects.restrict(user, 'view').exclude(pk__in=routed[WirelessLink])
+    links = WirelessLink.objects.restrict(user, 'view').exclude(pk__in=routed[WirelessLink] | hidden[WirelessLink])
     wireless_pairs = _wireless_pairs(links, racks, devices)
     links = list(
         links.filter(pk__in=list(wireless_pairs)).select_related(*wireless_search.END_RELATIONS).order_by('pk')
@@ -184,3 +208,44 @@ def suggestions(map_, user):
         group['routes'].append({'type': 'wireless.wirelesslink', **wireless_search.describe(link)})
     return sorted(groups.values(), key=lambda group: (-group['cables'] - group['wireless'], group['a'], group['b']))
 
+
+
+def hidden_routes(map_, user):
+    """
+    The suggestions hidden on `map_` that the user may see, as routes
+    ({"type", "id", "display", "detail", "url"}), so they can be shown again.
+    """
+    hidden = _hidden(map_)
+    cables = list(Cable.objects.restrict(user, 'view').filter(pk__in=hidden[Cable]).order_by('pk'))
+    cable_search.prefetch_ends(cables)
+    routes = [
+        _bundle_route(bundle, Cable.objects.filter(bundle=bundle).count())
+        for bundle in CableBundle.objects.restrict(user, 'view').filter(pk__in=hidden[CableBundle]).order_by('pk')
+    ]
+    routes += [_route(cable) for cable in cables]
+    routes += [
+        {'type': 'wireless.wirelesslink', **wireless_search.describe(link)}
+        for link in WirelessLink.objects.restrict(user, 'view').filter(pk__in=hidden[WirelessLink])
+        .select_related(*wireless_search.END_RELATIONS).order_by('pk')
+    ]
+    return routes
+
+
+def set_hidden(map_, routes, hidden):
+    """
+    Hides (`hidden` true) or shows again the given routes
+    ([{"type": "dcim.cable", "id": 12}, ...]) on `map_`, and saves the map
+    with a change log entry. Unknown types are ignored.
+    """
+    stored = {name: set(ids) for name, ids in (map_.hidden_suggestions or {}).items() if name in TYPES}
+    for route in routes:
+        name, pk = route.get('type'), route.get('id')
+        if name not in TYPES or not isinstance(pk, int) or isinstance(pk, bool):
+            continue
+        ids = stored.setdefault(name, set())
+        (ids.add if hidden else ids.discard)(pk)
+    map_.snapshot()
+    # Sorted lists, and no empty types, so the stored value stays tidy.
+    map_.hidden_suggestions = {name: sorted(ids) for name, ids in stored.items() if ids}
+    map_.full_clean()
+    map_.save()
