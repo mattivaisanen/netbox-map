@@ -4,7 +4,7 @@ from pathlib import Path
 
 from django.contrib.contenttypes.models import ContentType
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -250,6 +250,15 @@ class ScriptTextTests(TestCase):
             for text in re.findall(r"\bt\((?:[^'()]*\? )?'((?:[^'\\]|\\.)*)'", script):
                 with self.subTest(script=name, text=text):
                     self.assertIn(text, TEXTS)
+
+
+class ScriptEscapingTests(SimpleTestCase):
+    def test_text_is_escaped_for_tags_and_attributes(self):
+        assets = Path(__file__).resolve().parent.parent / 'assets'
+        for name, function in (('map.js', 'escapeHtml'), ('export.js', 'escapeXml')):
+            with self.subTest(script=name):
+                body = (assets / name).read_text().split(f'function {function}(text) {{', 1)[1].split('\n  }\n', 1)[0]
+                self.assertIn("""/[&<>"']/g""", body)
 
 
 class OverlayImageTests(TestCase):
