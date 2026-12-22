@@ -161,11 +161,11 @@ class MapEditEndView(ConditionalLoginRequiredMixin, View):
             skipped = edit_session.discard(request, map_)
             if skipped:
                 messages.warning(request, _(
-                    '{count} changes could not be undone '
-                    '(no permission, a clash with another change, or the image was already deleted).'
+                    '{count} changes could not be undone. You may not have permission, another change may '
+                    'conflict, or the image may be deleted.'
                 ).format(count=skipped))
             else:
-                messages.success(request, _('Changes discarded.'))
+                messages.success(request, _('The changes were discarded.'))
         else:
             edit_session.end(request, map_)
         return redirect(map_.get_absolute_url())

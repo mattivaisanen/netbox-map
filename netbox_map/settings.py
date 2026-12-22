@@ -58,11 +58,11 @@ def check_settings(app_configs, **kwargs):
         value = get_plugin_config(PLUGIN, name)
         if value is not None and not isinstance(value, expected):
             kind = expected[0] if isinstance(expected, tuple) else expected
-            warn(1, f'{name} must be a {kind.__name__}. The default is used instead.')
+            warn(1, f'{name} must be a {kind.__name__}. The default value is used.')
     for number, layer in enumerate(get_setting('base_layers') or [], start=1):
         if not is_layer(layer):
-            warn(2, f'base_layers entry {number} is left out: it needs a url or style.')
+            warn(2, f'base_layers entry {number} is ignored because it has no url or style.')
     for kind, color in (get_setting('default_colors') or {}).items():
         if not hex_color(color):
-            warn(3, f"default_colors: the color of {kind} must be hex, such as '4caf50'.")
+            warn(3, f"default_colors: the color of {kind} must be a hex value, for example '4caf50'.")
     return problems

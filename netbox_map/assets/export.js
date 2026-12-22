@@ -175,7 +175,7 @@
     return new Promise(function (resolve, reject) {
       var image = new Image();
       image.onload = function () { resolve(image); };
-      image.onerror = function () { reject(new Error(t('The picture could not be drawn.'))); };
+      image.onerror = function () { reject(new Error(t('The picture could not be created.'))); };
       image.src = src;
     });
   }
@@ -669,10 +669,10 @@
           button.innerHTML = '<i class="mdi mdi-loading mdi-spin"></i>';
           exportMap(map, name, item.dataset.format).then(function (missing) {
             if (missing) {
-              window.alert(t('{count} background pictures could not be read from their server and are missing from the file.', { count: missing }));
+              window.alert(t('{count} background images could not be loaded and are missing from the file.', { count: missing }));
             }
           }).catch(function (error) {
-            window.alert(t('Saving the map failed: {error}', { error: error.message }));
+            window.alert(t('The map could not be saved: {error}', { error: error.message }));
           }).finally(function () {
             bar.classList.remove('nbm-busy');
             button.innerHTML = '<i class="mdi mdi-download"></i>';

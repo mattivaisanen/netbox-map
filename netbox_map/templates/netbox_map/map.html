@@ -24,7 +24,7 @@
                 {% csrf_token %}
                 <button type="submit" name="discard" value="1" class="btn btn-outline-danger btn-sm" data-nbm-discard
                         {% if edit_changed %}data-nbm-changed{% endif %}
-                        title="{% trans 'Throw away the changes made since you started editing' %}">
+                        title="{% trans 'Discard all changes that you made since you started editing' %}">
                   <i class="mdi mdi-undo-variant" aria-hidden="true"></i> {% trans "Discard" %}
                 </button>
                 <button type="submit" class="btn btn-success btn-sm">
@@ -45,7 +45,7 @@
       {% if map_data.image_only and not map_data.overlays %}
         {# A new image-only map is blank, so say what comes first. #}
         <div class="card-body border-bottom d-flex align-items-center gap-3">
-          <span class="text-secondary">{% trans "This map has no image yet. Add a floor plan or drawing, then place objects on it." %}</span>
+          <span class="text-secondary">{% trans "This map has no image yet. Add a floor plan or drawing, and then place objects on it." %}</span>
           {% if map_data.can.add_overlay %}
             <a href="{% url 'plugins:netbox_map:mapoverlay_add' %}?map={{ object.pk }}&return_url={{ object.get_absolute_url }}%3Fedit%3D1" class="btn btn-sm btn-primary">
               <i class="mdi mdi-image-plus" aria-hidden="true"></i> {% trans "Add Image" %}

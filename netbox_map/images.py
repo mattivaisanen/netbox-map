@@ -55,10 +55,10 @@ def validate_image(upload):
         return  # Checked when it was uploaded; the file may even be gone.
     extension = os.path.splitext(upload.name or '')[1].lower()
     if extension not in ALLOWED_EXTENSIONS:
-        raise ValidationError(_('Use a PNG, JPEG, GIF, WebP or SVG image.'))
+        raise ValidationError(_('The file must be a PNG, JPEG, GIF, WebP or SVG image.'))
     if extension == SVG_EXTENSION:
         if not is_safe_svg(_read(upload)):
-            raise ValidationError(_('This SVG contains scripts or embedded HTML, which are not allowed.'))
+            raise ValidationError(_('This SVG file contains scripts or embedded HTML, which are not allowed.'))
     else:
         image_size(upload)  # Raises if Pillow can't read it
 
@@ -76,9 +76,9 @@ def image_size(upload):
     except FileNotFoundError:
         raise
     except Image.DecompressionBombError:
-        raise ValidationError(_('The image has too many pixels. Use a smaller one.'))
+        raise ValidationError(_('The image has too many pixels. Use a smaller image.'))
     except (UnidentifiedImageError, OSError, ValueError):
-        raise ValidationError(_('The file is not a readable image.'))
+        raise ValidationError(_('The image file could not be read.'))
     upload.seek(0)
     return size
 
@@ -153,7 +153,7 @@ def _svg_size(data):
     try:
         root = ElementTree.fromstring(data)
     except ElementTree.ParseError:
-        raise ValidationError(_('The file is not a readable SVG image.'))
+        raise ValidationError(_('The SVG file could not be read.'))
     width, height = _side(root.get('width')), _side(root.get('height'))
     if width and height:
         return width, height

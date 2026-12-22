@@ -10,8 +10,8 @@ class NetBoxMapConfig(PluginConfig):
     name = 'netbox_map'
     verbose_name = 'Maps'
     description = (
-        'Maps in NetBox: world maps or your own floor plans, with image overlays, drawn shapes, '
-        'and devices, racks and other objects placed on them.'
+        'Show sites, racks, devices and other NetBox objects on a world map or on your own floor plan. You '
+        'can add images and draw shapes.'
     )
     version = '0.2.0'
     author = 'Matti'
