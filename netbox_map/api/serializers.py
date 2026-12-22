@@ -20,6 +20,9 @@ class VisibleObjectMixin:
     gfk_field = 'object'
 
     def validate(self, data):
+        # As part of another object, `data` is an existing map (older 4.7 releases call validate() then too).
+        if self.nested:
+            return super().validate(data)
         type_field, id_field = f'{self.gfk_field}_type', f'{self.gfk_field}_id'
         old = (getattr(self.instance, f'{type_field}_id', None), getattr(self.instance, id_field, None))
         content_type = data.get(type_field, getattr(self.instance, type_field, None))
