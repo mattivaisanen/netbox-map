@@ -30,7 +30,8 @@ Changed:
 - Maps have their own address, `/plugins/map/maps/`. The old addresses keep
   working.
 - Colors follow NetBox's theme, also on the map's zoom buttons and copyright
-  line. Colors picked for shapes stay as they are.
+  line, and by default on device health dots. Colors picked for shapes or
+  written in the settings stay as they are.
 - Deleting a shape and **Discard** ask in a NetBox dialog instead of the
   browser's own.
 - Buttons are named and styled like NetBox's own.

@@ -24,18 +24,31 @@ logger = logging.getLogger(__name__)
 # Seconds in each unit a numeric value can be given in.
 UNITS = {'seconds': 1, 'minutes': 60, 'hours': 3600, 'days': 86400}
 
+# Color names the setting can use, and the NetBox theme color each one is.
+THEME_COLORS = {
+    'green': 'var(--tblr-green)',
+    'orange': 'var(--tblr-orange)',
+    'red': 'var(--tblr-red)',
+    'gray': 'var(--tblr-gray-500)',
+}
+
 # Used for any key the `device_health` setting leaves out.
 DEFAULTS = {
     'field': '',
     'label': '',
     'unit': 'minutes',
     # [up to this age, color]: the first level the age fits in gives the color.
-    'levels': [[5, '4caf50'], [15, 'ff9800']],
+    'levels': [[5, 'green'], [15, 'orange']],
     # Older than every level.
-    'over': 'f44336',
+    'over': 'red',
     # No value, or one that can't be read. Empty: no dot.
-    'missing': '9e9e9e',
+    'missing': 'gray',
 }
+
+
+def css_color(value):
+    """The CSS color for a name in THEME_COLORS or a hex color such as '4caf50', or None for anything else."""
+    return THEME_COLORS.get(str(value or '').strip().lower()) or hex_color(value)
 
 
 def settings():
@@ -47,7 +60,7 @@ def settings():
     levels = []
     for level in config['levels'] or []:
         try:
-            limit, color = float(level[0]), hex_color(level[1])
+            limit, color = float(level[0]), css_color(level[1])
         except (TypeError, ValueError, IndexError):
             logger.warning('device_health: skipping level %r, expected [age, color]', level)
             continue
@@ -58,8 +71,8 @@ def settings():
         'label': config['label'] or field.split('.')[-1].replace('_', ' ').capitalize(),
         'unit': config['unit'] if config['unit'] in UNITS else DEFAULTS['unit'],
         'levels': sorted(levels),
-        'over': hex_color(config['over']),
-        'missing': hex_color(config['missing']),
+        'over': css_color(config['over']),
+        'missing': css_color(config['missing']),
     }
 
 
@@ -114,7 +127,7 @@ def describe_age(seconds):
 
 def device_health(obj, config):
     """
-    The dot for one device: {'color': '#rrggbb', 'title': 'Last seen: 12 min ago'},
+    The dot for one device: {'color': a CSS color, 'title': 'Last seen: 12 min ago'},
     or None when no dot is shown. `config` is from settings().
     """
     seconds = age_in_seconds(read_value(obj, config['field']), config['unit'])

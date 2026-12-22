@@ -623,9 +623,11 @@ unsaved work. Instead (`edit_session.py`):
 
 No fixed colors: `map.css` and `map.js` use NetBox's `--tblr-*` variables
 without a fallback value, so check that a variable exists before using it.
-Two exceptions, checked by `ColorTests`:
+The default device health colors are names that `health.py` turns into those
+variables. Two exceptions, checked by `ColorTests`:
 
-- `DEFAULT_COLOR` in `map.js` is saved with each new shape, and a shape
+- The default color of a shape (`DEFAULT_COLOR` in `map.js`, and the
+  field's default in `models.py`) is saved with each new shape, and a shape
   still in it counts as having no color of its own.
 - `export.js` puts pictures on white. It reads the other colors from the
   page as the browser shows them.
