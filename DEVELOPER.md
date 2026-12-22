@@ -639,7 +639,9 @@ cd /opt/netbox/netbox
 python manage.py test netbox_map
 ```
 
-CI runs them for pull requests that change code. Lint with `ruff check .`
+CI runs them on the newest supported NetBox for pull requests that change
+code. Before a release, start the Test workflow by hand from the Actions tab:
+it also tests NetBox 4.7.0. Lint with `ruff check .`
 (settings in `pyproject.toml`).
 
 ## Translations
