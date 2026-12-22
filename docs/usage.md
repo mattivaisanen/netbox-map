@@ -86,7 +86,7 @@ because its file is deleted with it.
 | Add a device, rack, map link or label | Right-click the spot, pick what to add, then pick it from the list (or type the label). Devices and racks are limited to the map's region, site or location when it has one. |
 | Move a marker | Drag it. |
 | Put a marker that has no position yet on the map | Click its name under **Not on the map yet**, then click the spot. |
-| Add any other object | **Add Marker**, click the spot, then pick the object in the form. |
+| Add any other object | Right-click the spot and pick **Other object**, then choose it in the form. Saving brings you back to the editor. **Add Marker**, then a click on the spot, opens the same menu. |
 | Draw a line or an area | **Line** or **Area**, click the points, then **Finish** or double-click the last point. A dashed line shows where the next click goes. **Undo** (or Backspace) removes the last point. |
 | Draw straight across or up and down | A piece that is nearly straight across or up and down snaps to it, and an orange guide shows what it lines up with. Hold Shift to always snap, Alt to never snap. This also works when moving a shape's points, where a point can line up with the point before it one way and the point after it the other way, for neat corners. |
 | Draw a circle | **Circle**, click the center, then a point on the edge. |

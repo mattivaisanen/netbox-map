@@ -680,6 +680,16 @@ class DiscardTests(TestCase):
             response = getattr(self.client, method)(url, body, format='json')
             self.assertLess(response.status_code, 300, response.content)
 
+    def test_marker_form_returns_to_the_editor(self):
+        self.start_editing()
+        page = self.client.get(self.map.get_absolute_url() + '?edit=1')
+        data = {'map': self.map.pk, 'label': 'Dock', 'x': 1, 'y': 1}
+        response = self.client.post(page.context['map_data']['add_marker_url'], data)
+        self.assertRedirects(response, self.map.get_absolute_url() + '?edit=1', fetch_redirect_response=False)
+        # Discard still undoes everything since Edit Map.
+        self.end_editing(discard=True)
+        self.assertFalse(MapMarker.objects.filter(label='Dock').exists())
+
     def test_discard_puts_everything_back(self):
         self.start_editing()
         self.assertFalse(self.client.get(self.map.get_absolute_url() + '?edit=1').context['edit_changed'])

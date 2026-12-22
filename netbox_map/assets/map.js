@@ -3337,7 +3337,10 @@
         api('PATCH', data.api.markers + tool.place + '/', point).then(reload, failed);
         stopTool();
       } else if (tool.add) {
-        window.location.href = data.add_marker_url + '&x=' + point.x + '&y=' + point.y;
+        // The same menu as a right-click. Opened after this click is over,
+        // because a click on the map closes the menu.
+        stopTool();
+        setTimeout(function () { state.openAddMenu(event.containerPoint, event.latlng); }, 0);
       } else if (tool.draw === 'junction') {
         saveShape('junction', [[event.latlng.lng, event.latlng.lat]]);
       } else if (tool.draw === 'circle') {
@@ -4007,13 +4010,19 @@
           backButton(menu, function () { choices(point); });
         });
       });
+      // Everything else (a site, a power panel, ...) is picked in the marker form.
+      var other = L.DomUtil.create('a', 'btn btn-sm btn-ghost-secondary w-100 text-start', menu);
+      other.href = data.add_marker_url + '&x=' + point.x + '&y=' + point.y;
+      other.innerHTML = '<i class="mdi mdi-dots-horizontal"></i> ' + escapeHtml(t('Other object'));
     }
 
-    map.on('contextmenu', function (event) {
+    // Also opened by Add Marker, at the clicked spot.
+    state.openAddMenu = function (containerPoint, latlng) {
       close();
-      menu = mapMenu(map, event.containerPoint);
-      choices(fromLatLng(event.latlng));
-    });
+      menu = mapMenu(map, containerPoint);
+      choices(fromLatLng(latlng));
+    };
+    map.on('contextmenu', function (event) { state.openAddMenu(event.containerPoint, event.latlng); });
     map.on('click movestart', close);
     document.addEventListener('keydown', function (event) { if (event.key === 'Escape') { close(); } });
   }

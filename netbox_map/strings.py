@@ -107,6 +107,7 @@ TEXTS = (
     gettext_noop('Link to a map'),
     gettext_noop('Search maps'),
     gettext_noop('Add label'),
+    gettext_noop('Other object'),
     gettext_noop('Label'),
     gettext_noop('Add'),
     gettext_noop('{count} cable'),

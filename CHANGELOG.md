@@ -35,6 +35,10 @@ Changed:
 - Deleting a shape and **Discard** ask in a NetBox dialog instead of the
   browser's own.
 - Buttons are named and styled like NetBox's own.
+- **Add Marker** opens the right-click menu at the clicked spot, so devices,
+  racks, map links and labels are added without leaving the map.
+- A map with no image yet says so, with a button to add one.
+- An empty list of maps says what a map is for.
 - Python 3.12 or later is required, as NetBox 4.7 does.
 
 Fixed:
@@ -53,6 +57,8 @@ Fixed:
   of zooming the map until its background was gone. Hold Ctrl (Cmd on a
   Mac) while scrolling to zoom the card's map.
 - The menu no longer marks **Maps** together with markers, overlays or shapes.
+- Saving a marker from the form returns to the editor. It closed the editor
+  before, and **Discard** then only undid later changes.
 - **Discard** puts back what it can when another user changed the same map,
   instead of failing.
 - An overlay whose image file is missing can be edited.
