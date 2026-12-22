@@ -29,12 +29,12 @@ How the plugin is put together, and why.
 | `viewer.py` | Builds the JSON a map page hands to `map.js`: overlays, markers (with status color and icon), shapes, the user's rights and the API addresses. |
 | `cable_search.py` | The route picker's cable search: matches and describes cables by both ends. |
 | `wireless_search.py` | The same for wireless links: matches and describes them by both ends' devices and interfaces. |
-| `cable_suggestions.py` | **Suggest cables**: cables and wireless links NetBox has between the map's racks and devices with no line on the map yet. |
+| `cable_suggestions.py` | **Suggest Cables**: cables and wireless links NetBox has between the map's racks and devices with no line on the map yet. |
 | `cards.py` | The card shown when the mouse rests on a marker or cable route: which fields, and how each value is shown. |
 | `assets.py`, `assets/` | Leaflet, MapLibre GL, `map.js`, `export.js` and `map.css`, served by the plugin itself. |
 | `assets/map.js` | Draws a map and runs the editor. |
 | `assets/export.js` | Saves a map as PNG, SVG or PDF (the download button). |
-| `template_content.py` | **Show on map**, assigned maps on region/site/location pages, the rack's maps on rack pages. |
+| `template_content.py` | **Show on Map**, assigned maps on region/site/location pages, the rack's maps on rack pages. |
 | `templatetags/netbox_map.py` | `{% map_asset %}`: an asset's address with the plugin version; `{% map_strings %}`: the scripts' text. |
 | `edit_session.py` | **Discard** in the editor: a copy of the map kept in the user's session, put back on request. |
 | `signals.py` | Removes markers of deleted objects, clears the assignment of maps whose region/site/location was deleted, deletes overlay files. |
@@ -166,7 +166,7 @@ out). The page embeds it with `json_script` and calls
 - **Tiles** are requested with `referrerPolicy: 'strict-origin-when-cross-origin'`.
   Django's default `Referrer-Policy: same-origin` would send no referrer,
   and OpenStreetMap blocks tile requests without one.
-- `?marker=<id>` highlights one marker and zooms to it; **Show on map**
+- `?marker=<id>` highlights one marker and zooms to it; **Show on Map**
   links use it.
 - **Zoom:** world maps go to level 22. Each tile layer's `maxNativeZoom`
   is its `max_zoom`, so Leaflet enlarges the last real tiles beyond it.
@@ -258,7 +258,7 @@ from the map.
 Clicking an item zooms to it (`focus()`: on world maps a marker to
 `FOCUS_ZOOM`, a line no closer than `FOCUS_LINE_ZOOM`, with a
 `FOCUS_MARGIN` share of the map left around it) and selects it
-(`select()`). The selected marker gets the **Show on map** ring
+(`select()`). The selected marker gets the **Show on Map** ring
 (`nbm-pin-highlight`). A selected line gets a dark casing with moving
 white dashes (`drawSelection()`, `.nbm-select-*`) in the `nbmSelected` pane,
 just above the lines. A glow behind the line was tried first: it was hard
@@ -444,7 +444,7 @@ matched on the termination's cached `_device`/`_rack`/... fields) are
 `suggested`, then exact label or `#ID` matches, then cables at one of the
 `near` objects, then labels starting with a word, then the rest.
 
-**Suggest cables** works the other way round: without a drawn line, it
+**Suggest Cables** works the other way round: without a drawn line, it
 asks `api/plugins/map/maps/<id>/cable-suggestions/` (an `@action` on
 `MapViewSet`, so the map's own view permission applies) for every cable
 between two of the map's placed rack and device markers
@@ -580,7 +580,7 @@ CSRF cookie is HttpOnly, so the token comes in the page data.
   The marker is created with a `POST`, then drawn from
   `markers/<id>/data/` (`MarkerDataView`), which returns the same data as
   the page, so the new marker has its status color without a reload.
-- **Add marker** sends the user to the normal marker form with `map`, `x`
+- **Add Marker** sends the user to the normal marker form with `map`, `x`
   and `y` filled in (NetBox fills form fields from the query string), so
   picking any object type works the same as everywhere else in NetBox.
 
@@ -589,7 +589,7 @@ CSRF cookie is HttpOnly, so the token comes in the page data.
 The editor saves every change straight away, so Discard can't just drop
 unsaved work. Instead (`edit_session.py`):
 
-- **Edit map** links to `?edit=start`. `MapView.get()` serializes the map's
+- **Edit Map** links to `?edit=start`. `MapView.get()` serializes the map's
   markers, shapes and overlays (Django's JSON serializer) and the map's
   editor fields (start view, rotation, layer offsets) into the user's
   session, then redirects to `?edit=1`, so a reload keeps the copy. A page
@@ -615,6 +615,28 @@ unsaved work. Instead (`edit_session.py`):
   marks the button `data-nbm-changed` when the change log shows changes
   from earlier pages of the same edit session. Either one makes Discard
   ask before going ahead.
+- The question is a NetBox-style dialog (`askFirst()`), also used for
+  deleting a shape. NetBox doesn't share Bootstrap's scripts with plugins,
+  so it is opened by clicking a hidden button with `data-bs-*` attributes.
+
+## Colors
+
+No fixed colors: `map.css` and `map.js` use NetBox's `--tblr-*` variables
+without a fallback value, so check that a variable exists before using it.
+Two exceptions, checked by `ColorTests`:
+
+- `DEFAULT_COLOR` in `map.js` is saved with each new shape, and a shape
+  still in it counts as having no color of its own.
+- `export.js` puts pictures on white. It reads the other colors from the
+  page as the browser shows them.
+
+## Addresses
+
+NetBox's menu marks every item whose address the page's address starts
+with. Maps are therefore at `maps/` and `maps/<id>/`, beside `markers/`,
+`overlays/` and `shapes/`. The first addresses, `/plugins/map/` and
+`/plugins/map/<id>/`, show the same pages. Links use the new ones, because
+Django picks the last matching pattern in `urls.py`.
 
 ## Other pages
 

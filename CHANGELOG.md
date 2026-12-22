@@ -4,7 +4,7 @@
 
 New:
 
-- **Suggest cables** also lists the wireless links between racks and
+- **Suggest Cables** also lists the wireless links between racks and
   devices on the map that have no line yet, after the cables of each pair.
 - More than four cables running together along the same way are drawn as
   one pipe (a trunk), in their color when they all share one, else light
@@ -12,7 +12,7 @@ New:
   cables turning off at a junction don't cross; cables leaving together
   stay in a smaller pipe until they part. Resting the mouse on a trunk
   lists every cable in it.
-- **Suggest cables** can hide a suggestion, or all suggestions between two
+- **Suggest Cables** can hide a suggestion, or all suggestions between two
   markers, so they are not listed again on that map. Hidden ones can be
   shown again from the bottom of the list.
 - Cables on front ports (patch cords) are no longer suggested. The new
@@ -27,6 +27,13 @@ Changed:
   exports, map pages and the REST API (`object` and `scope` are then empty).
   Adding a marker or route needs permission to view its object.
 - New overlay files get names that can't be guessed.
+- Maps have their own address, `/plugins/map/maps/`. The old addresses keep
+  working.
+- Colors follow NetBox's theme, also on the map's zoom buttons and copyright
+  line. Colors picked for shapes stay as they are.
+- Deleting a shape and **Discard** ask in a NetBox dialog instead of the
+  browser's own.
+- Buttons are named and styled like NetBox's own.
 - Python 3.12 or later is required, as NetBox 4.7 does.
 
 Fixed:
@@ -38,6 +45,7 @@ Fixed:
   of much bigger, also when zoomed out.
 - Cables hidden from the sidebar no longer leave their trunk on the map
   or push the cables still shown into lanes.
+- The menu no longer marks **Maps** together with markers, overlays or shapes.
 - **Discard** puts back what it can when another user changed the same map,
   instead of failing.
 - An overlay whose image file is missing can be edited.

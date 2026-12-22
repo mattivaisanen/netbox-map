@@ -83,7 +83,7 @@
     if (marker.map_link) { classes += ' nbm-pin-link'; }
     if (marker.square) { classes += ' nbm-pin-square'; }
     if (highlighted) { classes += ' nbm-pin-highlight'; }
-    var style = color ? ' style="background-color:' + color + ';color:#fff"' : '';
+    var style = color ? ' style="background-color:' + color + ';color:var(--tblr-white)"' : '';
     // Device health (setting device_health): a small dot on the pin's corner,
     // beside the pin rather than in it, so turned pins don't turn it.
     var dot = marker.health
@@ -876,6 +876,44 @@
     });
   }
 
+  // Asks `question` in a NetBox-style dialog, and calls `run` when the user
+  // agrees. `label` is the dialog's title and names the button that agrees.
+  // NetBox keeps Bootstrap's scripts to itself, so the dialog is opened by
+  // clicking a hidden button with Bootstrap's data-bs-* attributes.
+  function askFirst(question, label, run) {
+    // A second click while the dialog is open or still closing.
+    if (document.getElementById('nbm-ask')) { return; }
+    var box = document.createElement('div');
+    box.className = 'modal fade';
+    box.id = 'nbm-ask';
+    box.tabIndex = -1;
+    box.setAttribute('aria-labelledby', 'nbm-ask-title');
+    box.innerHTML = '<div class="modal-dialog"><div class="modal-content">' +
+      '<div class="modal-header"><h5 class="modal-title" id="nbm-ask-title"></h5></div>' +
+      '<div class="modal-body"></div>' +
+      '<div class="modal-footer">' +
+      '<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal"></button>' +
+      '<button type="button" class="btn btn-danger" data-bs-dismiss="modal"></button>' +
+      '</div></div></div>';
+    box.querySelector('.modal-title').textContent = label;
+    box.querySelector('.modal-body').textContent = question;
+    box.querySelector('.btn-outline-secondary').textContent = t('Cancel');
+    var agree = box.querySelector('.btn-danger');
+    agree.textContent = label;
+    agree.addEventListener('click', run);
+    box.addEventListener('hidden.bs.modal', function () { box.remove(); });
+    document.body.appendChild(box);
+
+    var opener = document.createElement('button');
+    opener.type = 'button';
+    opener.hidden = true;
+    opener.setAttribute('data-bs-toggle', 'modal');
+    opener.setAttribute('data-bs-target', '#nbm-ask');
+    document.body.appendChild(opener);
+    opener.click();
+    opener.remove();
+  }
+
   // The color a new shape gets. A shape still in it is drawn in the default
   // color for its kind when one is set, and a cable route in its cable's
   // color, until it is given a color of its own.
@@ -899,7 +937,7 @@
       var fallback = shape.wireless ? defaultColors.wireless : defaultColors.cable;
       if (shape.wireless) { style.dots = true; }
       if (hasOwnColor(shape)) { return style; }
-      style.color = shape.route_color || fallback || '#6c757d';
+      style.color = shape.route_color || fallback || 'var(--tblr-gray-500)';
       if (!shape.route_color && !fallback && shape.status) { style.className = 'nbm-route nbm-route-' + shape.status; }
     }
     return style;
@@ -1113,7 +1151,7 @@
       if (shared) { style.weight = Math.max(2, Math.round(style.weight * SHARED_WIDTH)); }
       return L.Util.extend(style, { offset: span.laned ? 0 : span.lane * LANE });
     }
-    return span.leader ? { color: '#5f6b7a', weight: 11, className: 'nbm-bundle', offset: 0 } : null;
+    return span.leader ? { color: 'var(--tblr-gray-600)', weight: 11, className: 'nbm-bundle', offset: 0 } : null;
   }
 
   //
@@ -1378,7 +1416,7 @@
     trunks.forEach(function (trunk) {
       trunk.latlngs = shiftedPoints(trunk.points, trunk.offsets).map(function (p) { return map.unproject(p, zoom); });
       L.polyline(trunk.latlngs, {
-        color: '#1d273b', weight: trunk.weight + 2, className: 'nbm-trunk', interactive: false, pane: 'nbmTrunks',
+        color: 'var(--tblr-dark)', weight: trunk.weight + 2, className: 'nbm-trunk', interactive: false, pane: 'nbmTrunks',
       }).addTo(state.trunks);
     });
     trunks.forEach(function (trunk) {
@@ -1388,9 +1426,9 @@
         var style = lineStyle(m.entry.data);
         return style.className || style.color;
       });
-      var common = colors.every(function (c) { return c === colors[0]; }) && colors[0].charAt(0) === '#';
+      var common = colors.every(function (c) { return c === colors[0]; }) && /^(#|var)/.test(colors[0]);
       var pipe = L.polyline(trunk.latlngs, {
-        color: common ? colors[0] : '#ced4da', weight: trunk.weight, pane: 'nbmTrunks',
+        color: common ? colors[0] : 'var(--tblr-gray-300)', weight: trunk.weight, pane: 'nbmTrunks',
         // In the editor the lines under it must stay in reach of the mouse.
         interactive: !state.edit,
       }).addTo(state.trunks);
@@ -1827,13 +1865,13 @@
       var style = spanStyle(member.entry, member.span);
       if (!style) { return; }
       new OffsetLine(member.span.shifted || spanPath(member.entry, member.span), {
-        offset: style.offset, weight: style.weight + 10, color: '#1d273b', opacity: 0.45,
+        offset: style.offset, weight: style.weight + 10, color: 'var(--tblr-dark)', opacity: 0.45,
         interactive: false, pane: 'nbmHalo',
       }).addTo(state.halo);
       // A dark edge around a white glow: seen on lines of any color, and
       // on light and dark backgrounds alike.
       new OffsetLine(member.span.shifted || spanPath(member.entry, member.span), {
-        offset: style.offset, weight: style.weight + 6, color: '#ffffff', opacity: 0.9,
+        offset: style.offset, weight: style.weight + 6, color: 'var(--tblr-white)', opacity: 0.9,
         interactive: false, pane: 'nbmHalo',
       }).addTo(state.halo);
     });
@@ -2000,7 +2038,7 @@
   function showGuides(group, guides) {
     guides.forEach(function (pair) {
       L.polyline(pair, {
-        color: '#ff9800', weight: 1.5, dashArray: '3 4', interactive: false, pane: 'nbmJunctions',
+        color: 'var(--tblr-orange)', weight: 1.5, dashArray: '3 4', interactive: false, pane: 'nbmJunctions',
       }).addTo(group);
     });
   }
@@ -2884,8 +2922,9 @@
       if (!link) { return; }
       link.addEventListener('click', function (click) {
         click.preventDefault();
-        if (!window.confirm(t('Delete this shape?'))) { return; }
-        api('DELETE', data.api.shapes + link.getAttribute('data-nbm-delete-shape') + '/').then(reload, failed);
+        askFirst(t('Delete this shape?'), t('Delete Shape'), function () {
+          api('DELETE', data.api.shapes + link.getAttribute('data-nbm-delete-shape') + '/').then(reload, failed);
+        });
       });
     });
 
@@ -2936,9 +2975,13 @@
     if (discard) {
       discard.addEventListener('click', function (click) {
         var changed = savedChanges || discard.hasAttribute('data-nbm-changed');
-        if (changed && !window.confirm(t('Throw away all changes made since you started editing?'))) {
-          click.preventDefault();
-        }
+        // nbmSure: the user agreed, and this is the click repeated below.
+        if (!changed || discard.nbmSure) { return; }
+        click.preventDefault();
+        askFirst(t('Throw away all changes made since you started editing?'), t('Discard Changes'), function () {
+          discard.nbmSure = true;
+          discard.click();
+        });
       });
     }
 
@@ -3207,7 +3250,7 @@
     // The shape so far, plus where the next click would go (dashed).
     function redrawPreview() {
       if (drawing.preview) { map.removeLayer(drawing.preview); }
-      var style = { color: '#2196f3', dashArray: '4 4', weight: 2, interactive: false, pane: 'nbmJunctions' };
+      var style = { color: 'var(--tblr-primary)', dashArray: '4 4', weight: 2, interactive: false, pane: 'nbmJunctions' };
       var points = drawing.points.slice();
       if (drawing.cursor) { points.push(drawing.cursor.latlng); }
       var preview = L.layerGroup();
@@ -3223,7 +3266,7 @@
       if (drawing.cursor) { showGuides(preview, drawing.cursor.guides || []); }
       // A ring where the next point snaps to a marker or an outline.
       if (drawing.cursor && drawing.cursor.anchor) {
-        L.circleMarker(drawing.cursor.latlng, { radius: 9, color: '#2196f3', weight: 3, fill: false, interactive: false, pane: 'nbmJunctions' }).addTo(preview);
+        L.circleMarker(drawing.cursor.latlng, { radius: 9, color: 'var(--tblr-primary)', weight: 3, fill: false, interactive: false, pane: 'nbmJunctions' }).addTo(preview);
       }
       drawing.preview = preview.addTo(map);
     }

@@ -38,6 +38,15 @@ class PageTests(TestCase):
                 self.assertEqual(response.status_code, 200)
         self.assertContains(self.client.get(map_.get_absolute_url()), 'Entrance')
 
+    def test_maps_have_their_own_address_and_the_old_one_works(self):
+        map_ = make_map()
+        plugin = reverse('plugins:netbox_map:mapmarker_list').removesuffix('markers/')
+        self.assertEqual(reverse('plugins:netbox_map:map_list'), f'{plugin}maps/')
+        self.assertEqual(map_.get_absolute_url(), f'{plugin}maps/{map_.pk}/')
+        for old in ('', 'add/', f'{map_.pk}/', f'{map_.pk}/edit/', f'{map_.pk}/?edit=1'):
+            with self.subTest(address=old):
+                self.assertEqual(self.client.get(plugin + old).status_code, 200)
+
     def test_maps_list_counts_markers(self):
         map_ = make_map()
         MapMarker.objects.create(map=map_, label='Entrance')
@@ -336,6 +345,22 @@ class ScriptTextTests(TestCase):
                     self.assertIn(text, TEXTS)
 
 
+class ColorTests(SimpleTestCase):
+    """Colors come from NetBox's theme, apart from the few named here."""
+    ALLOWED = {
+        'map.css': set(),
+        'map.js': {'#2196f3'},  # DEFAULT_COLOR, saved with each new shape
+        'export.js': {'#000', '#fff'},  # paper and ink of exported pictures
+    }
+
+    def test_no_fixed_colors(self):
+        assets = Path(__file__).resolve().parent.parent / 'assets'
+        for name, allowed in self.ALLOWED.items():
+            with self.subTest(file=name):
+                found = re.findall(r'#[0-9a-fA-F]{3,8}\b|\b(?:rgb|hsl)a?\(', (assets / name).read_text())
+                self.assertEqual(set(found) - allowed, set())
+
+
 class ScriptEscapingTests(SimpleTestCase):
     def test_text_is_escaped_for_tags_and_attributes(self):
         assets = Path(__file__).resolve().parent.parent / 'assets'
@@ -394,7 +419,7 @@ class MapViewTests(TestCase):
         map_ = make_map()
         marker = MapMarker.objects.create(map=map_, object=device.rack, x=1, y=2)
         response = self.client.get(device.get_absolute_url())
-        self.assertContains(response, 'Show on map')
+        self.assertContains(response, 'Show on Map')
         self.assertContains(response, f'{map_.get_absolute_url()}?marker={marker.pk}')
 
     def test_assigned_map_shows_on_site_page(self):
