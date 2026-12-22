@@ -31,6 +31,7 @@ class MapTable(NetBoxTable):
 
     class Meta(NetBoxTable.Meta):
         model = Map
+        empty_text = _('No maps found. A map shows sites, racks and devices on a world map or on your own floor plan.')
         fields = (
             'pk', 'id', 'name', 'parent', 'base_layer', 'scope_type', 'scope', 'markers', 'description', 'comments',
             'tags', 'created', 'last_updated',

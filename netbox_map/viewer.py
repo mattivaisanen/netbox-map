@@ -308,7 +308,8 @@ def map_data(map_, request, highlight=None):
             'hide_suggestions': reverse('plugins-api:netbox_map-api:map-hide-cable-suggestions', args=[map_.pk]),
         },
         'add_marker_url': reverse('plugins:netbox_map:mapmarker_add') + '?' + urlencode(
-            {'map': map_.pk, 'return_url': return_url}
+            # Back to the editor, to go on editing.
+            {'map': map_.pk, 'return_url': f'{return_url}?edit=1'}
         ),
         'return_url': return_url,
         'search': _search_sources(map_, user),
