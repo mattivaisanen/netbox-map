@@ -9,7 +9,7 @@ How the plugin is put together, and why.
   table, filter set and REST API base classes. No monkey-patching.
 - **No dependency on other plugins** and no Python packages beyond what
   NetBox installs. Images are read with Pillow, which NetBox already has.
-  Leaflet 1.9.4 and MapLibre GL JS 5.24.0 are bundled in `assets/`;
+  Leaflet 1.9.4 and MapLibre GL JS 5.24.2 are bundled in `assets/`;
   nothing is loaded from a CDN. `assets/VENDORED.md` records their
   versions and sources.
 - **NetBox's own tables are never changed.** Everything lives in the
@@ -22,6 +22,8 @@ How the plugin is put together, and why.
 | Module | Responsibility |
 |---|---|
 | `models.py` | `Map` (a NetBoxModel) and its change-logged parts `MapOverlay`, `MapMarker` and `MapShape`, with their validation. |
+| `visibility.py` | Leaves objects and maps the user may not view out of pages, lists, exports and API answers. |
+| `settings.py` | Reads the settings and warns about wrong values. |
 | `images.py` | Overlay file checks: allowed types, unsafe SVG content, and reading the pixel size. |
 | `strings.py` | The text `map.js` and `export.js` show, translated by Django and passed to the page. |
 | `viewer.py` | Builds the JSON a map page hands to `map.js`: overlays, markers (with status color and icon), shapes, the user's rights and the API addresses. |
@@ -82,6 +84,41 @@ region, site group, site or location keeps existing with no assignment.
 constraint `(map, object_type, object_id)` allows an object once per map;
 text labels have no object and are not limited.
 
+## Names of hidden objects
+
+A user may see a map without seeing every object on it. NetBox's generic
+views and API views get `VisibleRelationsMixin` or
+`VisibleRelationsAPIMixin` (`visibility.py`), which load the generic
+relations (`MapMarker.object`, `MapShape.object`, `Map.scope`) and the links
+between maps with a `RestrictedPrefetch`. An object the user may not view
+then reads as `None`, in tables, exports, `display` and API answers alike, at
+no cost per row. The type and ID columns are untouched, so saving keeps the
+object. Two places need care:
+
+- NetBox's `clean()` loads the object again. The API reads the row afresh for
+  its answer; the forms empty it again after saving (`HiddenObjectMixin`).
+- A form would show a hidden object as empty and clear it on save, so
+  `HiddenObjectMixin` leaves the field out.
+
+New markers and routes are checked in the API serializers
+(`VisibleObjectMixin`) and by the forms' restricted choices.
+
+A view added for maps, markers or shapes needs the mixin, and no
+`select_related()` on those relations, which would load them unrestricted.
+
+## NetBox internals used
+
+No monkey-patching, but these are not documented for plugins. Check them on a
+new NetBox release:
+
+| Internal | Used in |
+|---|---|
+| `utilities.fields.RestrictedGenericForeignKey`, `utilities.querysets.RestrictedPrefetch` | `visibility.py` |
+| `utilities.forms.fields.GenericObjectChoiceField`, `utilities.forms.mixins.GenericObjectFormMixin` | `forms.py` |
+| `netbox.context.events_queue` | `edit_session.py`, so a part that can't be put back sends no events |
+| `dcim.constants.LOCATION_SCOPE_TYPES`, `dcim.forms.mixins.ScopedImportForm` | `models.py`, `forms.py` |
+| Cached fields `_device`, `_rack`, `_location`, `_site`, `_interface_a_device`, `_interface_b_device` | cable and wireless searches, suggestions |
+
 ## Overlay images
 
 Stored with a plain `FileField` under `MEDIA_ROOT/netbox-map/<map id>/`.
@@ -89,8 +126,9 @@ NetBox's `ImageField` uses Pillow to validate, and Pillow can't open SVG,
 so `images.validate_image()` checks raster files with Pillow and SVG files
 with `images.is_safe_svg()`. That parses the file first, so other encodings
 (UTF-16) and character references (`&#58;`) can't hide anything, then
-refuses scripts, event handlers, script links, embedded HTML and any
-DOCTYPE (entities could hide markup). No `defusedxml`: NetBox doesn't
+refuses scripts, event handlers, script links, embedded HTML, linked style
+sheets and any DOCTYPE (entities could hide markup). Only new uploads are
+checked, so an overlay whose file is gone can still be edited. No `defusedxml`: NetBox doesn't
 ship it, and refusing DOCTYPEs removes the entity attacks it guards
 against.
 
@@ -566,8 +604,10 @@ unsaved work. Instead (`edit_session.py`):
   normal saves, so the change log records the discard and the usual
   signals run. Markers go back before shapes: a marker that moves back
   drags attached lines along, and the lines' own copies then win.
-- Each step checks the user's permission on that object; anything not
-  allowed is counted and reported as a warning.
+- Each step checks the user's permission on that object. Each part is saved
+  in its own savepoint (`_put_back()`), so one that clashes with someone
+  else's change (the same object placed again) doesn't stop the rest.
+  Anything skipped is counted and reported as a warning.
 - Overlay files are deleted with their overlay or when replaced
   (`signals.py`). An overlay whose old file is gone keeps its current
   image, or isn't brought back if it was deleted.
@@ -599,8 +639,7 @@ cd /opt/netbox/netbox
 python manage.py test netbox_map
 ```
 
-CI runs them on the oldest supported NetBox release and the latest tested
-one, only for pull requests that change code. Lint with `ruff check .`
+CI runs them for pull requests that change code. Lint with `ruff check .`
 (settings in `pyproject.toml`).
 
 ## Translations

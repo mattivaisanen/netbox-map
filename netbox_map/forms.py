@@ -30,6 +30,30 @@ def scope_types():
     return ContentType.objects.filter(app_label='dcim', model__in=MAP_SCOPE_TYPES)
 
 
+class HiddenObjectMixin(GenericObjectFormMixin):
+    """
+    A form with a generic object field. When the object set now is one the
+    user may not view (see visibility.py), the field is left out: it would
+    show empty, and saving would then clear it.
+    """
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._hidden_objects = [
+            name for name, field in self._generic_object_fields()
+            if getattr(self.instance, f'{name}_id') and getattr(self.instance, name) is None
+        ]
+        for name in self._hidden_objects:
+            del self.fields[name]
+            self.fieldsets = tuple(fieldset for fieldset in self.fieldsets if name not in fieldset.items)
+
+    def save(self, *args, **kwargs):
+        instance = super().save(*args, **kwargs)
+        # Validation loaded the object: empty it again, so its name isn't in the "Modified ..." message.
+        for name in self._hidden_objects:
+            instance._meta.get_field(name).set_cached_value(instance, None)
+        return instance
+
+
 #
 # Maps
 #
@@ -46,7 +70,7 @@ class RotationMixin:
         return self.cleaned_data.get('rotation') or 0
 
 
-class MapForm(RotationMixin, GenericObjectFormMixin, NetBoxModelForm):
+class MapForm(RotationMixin, HiddenObjectMixin, NetBoxModelForm):
     parent = DynamicModelChoiceField(queryset=Map.objects.all(), required=False, label=_('Parent'))
     scope = GenericObjectChoiceField(
         label=_('Assigned to'), content_type_queryset=scope_types(), required=False, selector=True,
@@ -120,7 +144,7 @@ class MapOverlayForm(forms.ModelForm):
         widgets = {'image': forms.ClearableFileInput(attrs={'accept': images.ACCEPT})}
 
 
-class MapMarkerForm(GenericObjectFormMixin, forms.ModelForm):
+class MapMarkerForm(HiddenObjectMixin, forms.ModelForm):
     map = DynamicModelChoiceField(queryset=Map.objects.all(), label=_('Map'))
     object = GenericObjectChoiceField(
         label=_('Object'), content_type_queryset=marker_types(), required=False, selector=True,
@@ -172,7 +196,7 @@ class RouteChoiceField(GenericObjectChoiceField):
         self.object_field.widget.choices = self.object_field.choices
 
 
-class MapShapeForm(GenericObjectFormMixin, forms.ModelForm):
+class MapShapeForm(HiddenObjectMixin, forms.ModelForm):
     """
     A shape's label, color and link. Shapes are drawn and reshaped on the map
     itself, so the form has no points; the radius shows for circles only.
@@ -213,7 +237,7 @@ class MapShapeForm(GenericObjectFormMixin, forms.ModelForm):
         else:
             del self.fields['curved']
             # Only lines are routes: no route field, and no empty Route section.
-            del self.fields['object']
+            self.fields.pop('object', None)
             self.fieldsets = self.fieldsets[:1]
 
     def clean(self):

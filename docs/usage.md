@@ -255,7 +255,15 @@ Everything on a map uses the same x/y numbers:
 
 Everything is available under `/api/plugins/map/`: `maps/`, `overlays/`,
 `markers/` and `shapes/`. Overlay images are uploaded as
-`multipart/form-data`. A marker's object is given as `object_type` (such as
+`multipart/form-data`, with the map's ID in `map`:
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" -F map=1 -F name="Floor plan" -F image=@plan.png \
+  https://netbox.example.com/api/plugins/map/overlays/
+```
+
+An overlay's `image_url` is the address that checks the user's permission to
+view it. A marker's object is given as `object_type` (such as
 `dcim.rack`) and `object_id`.
 `maps/<id>/cable-suggestions/` lists the cables and wireless links between
 racks and devices on a map that have no line on it yet (read only; with

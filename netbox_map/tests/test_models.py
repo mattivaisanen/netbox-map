@@ -8,7 +8,7 @@ from django.test.utils import CaptureQueriesContext
 
 from dcim.models import CableBundle
 
-from .. import signals
+from .. import images, signals
 from ..choices import ShapeKindChoices
 from ..forms import MapShapeForm
 from ..models import Map, MapMarker, MapOverlay, MapShape
@@ -238,6 +238,8 @@ class OverlayTests(TestCase):
                         b'<a x:href="java&#x09;script&#58;alert(1)"><rect width="1" height="1"/></a></svg>',
             'doctype': b'<!DOCTYPE svg [<!ENTITY e "x">]><svg xmlns="http://www.w3.org/2000/svg">&e;</svg>',
             'style': b'<svg xmlns="http://www.w3.org/2000/svg"><style>a{b:url(java\nscript:x)}</style></svg>',
+            'animation': b'<svg xmlns="http://www.w3.org/2000/svg"><animate values="#;javascript:x"/></svg>',
+            'style sheet': b'<?xml-stylesheet href="x.css"?><svg xmlns="http://www.w3.org/2000/svg"/>',
             'html': b'<svg xmlns="http://www.w3.org/2000/svg"><foreignObject><p/></foreignObject></svg>',
             'not xml': b'<svg',
         }
@@ -245,6 +247,22 @@ class OverlayTests(TestCase):
         for name, svg in bad.items():
             with self.subTest(svg=name), self.assertRaises(ValidationError):
                 MapOverlay(map=map_, name='Bad', image=SimpleUploadedFile('bad.svg', svg)).full_clean()
+
+    def test_odd_svg_sizes_fall_back(self):
+        for width in ('1.2.3', '9' * 400, 'nan'):
+            svg = f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="5" viewBox="0 0 40 30"/>'
+            with self.subTest(width=width[:5]):
+                upload = SimpleUploadedFile('plan.svg', svg.encode())
+                self.assertEqual(images.image_size(upload), (40, 30))
+
+    def test_overlay_with_a_missing_file_can_be_saved(self):
+        overlay = MapOverlay(map=make_map(), name='Plan', image=SimpleUploadedFile('plan.png', PNG_1PX))
+        overlay.save()
+        overlay.image.storage.delete(overlay.image.name)
+        overlay = MapOverlay.objects.get(pk=overlay.pk)
+        overlay.opacity = 40
+        overlay.full_clean()
+        overlay.save()
 
     def test_other_files_refused(self):
         with self.assertRaises(ValidationError):

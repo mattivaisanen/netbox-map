@@ -7,6 +7,7 @@ NetBox's own address if someone opened the file directly, so an SVG with a
 script, an event handler, a script link, embedded HTML or a DOCTYPE is
 refused. The file is parsed first, so the check sees the text after any
 encoding (UTF-16, ...) and character references (`&#58;`) are resolved.
+Style sheets loaded from elsewhere are refused too.
 Overlays are also served with a sandboxing header (views.OverlayImageView),
 which stops scripts even if one gets past this check.
 """
@@ -35,14 +36,23 @@ IGNORED_IN_SCHEME = re.compile(r'[\x00-\x20]+')
 
 # Used when an SVG gives no usable size.
 DEFAULT_SVG_SIZE = (1000, 1000)
+# A side longer than this (pixels) is not a usable size.
+MAX_SVG_SIDE = 100_000
 
 
 def is_svg(name):
     return os.path.splitext(name or '')[1].lower() == SVG_EXTENSION
 
 
+def is_new(upload):
+    """Whether this is a new upload, not a file already in storage."""
+    return not getattr(upload, '_committed', False)
+
+
 def validate_image(upload):
     """Refuse files that are not an image type the plugin takes, or an unsafe SVG."""
+    if not is_new(upload):
+        return  # Checked when it was uploaded; the file may even be gone.
     extension = os.path.splitext(upload.name or '')[1].lower()
     if extension not in ALLOWED_EXTENSIONS:
         raise ValidationError(_('Use a PNG, JPEG, GIF, WebP or SVG image.'))
@@ -63,10 +73,13 @@ def image_size(upload):
         upload.seek(0)
         with Image.open(upload) as image:
             size = image.size
-    except (UnidentifiedImageError, OSError):
+    except FileNotFoundError:
+        raise
+    except Image.DecompressionBombError:
+        raise ValidationError(_('The image has too many pixels. Use a smaller one.'))
+    except (UnidentifiedImageError, OSError, ValueError):
         raise ValidationError(_('The file is not a readable image.'))
-    finally:
-        upload.seek(0)
+    upload.seek(0)
     return size
 
 
@@ -75,24 +88,31 @@ def _local(name):
     return name.rsplit('}', 1)[-1].lower()
 
 
-def _reject_doctype(data):
+def _reject_hidden_markup(data):
     """
-    Raises ValueError if the file has a DOCTYPE. A DOCTYPE can declare
-    entities that hide markup from the checks below, and SVG needs none.
+    Raises ValueError if the file has a DOCTYPE or loads a style sheet. A
+    DOCTYPE can declare entities that hide markup from the checks below, and
+    SVG needs none. Other processing instructions are harmless: drawing
+    programs write them.
     """
     def refuse(*args):
         raise ValueError('DOCTYPE')
 
+    def instruction(target, content):
+        if target.lower() == 'xml-stylesheet':
+            raise ValueError('xml-stylesheet')
+
     parser = expat.ParserCreate()
     parser.StartDoctypeDeclHandler = refuse
     parser.EntityDeclHandler = refuse
+    parser.ProcessingInstructionHandler = instruction
     parser.Parse(data, True)
 
 
 def is_safe_svg(data):
     """False for an SVG that could run code when opened, or that can't be parsed."""
     try:
-        _reject_doctype(data)
+        _reject_hidden_markup(data)
         root = ElementTree.fromstring(data)
     except (ValueError, expat.ExpatError, ElementTree.ParseError):
         return False
@@ -102,7 +122,8 @@ def is_safe_svg(data):
         for name, value in element.attrib.items():
             if _local(name).startswith('on'):
                 return False
-            if UNSAFE_SCHEME.match(IGNORED_IN_SCHEME.sub('', value)):
+            # An animation lists its values with semicolons in between.
+            if any(UNSAFE_SCHEME.match(IGNORED_IN_SCHEME.sub('', part)) for part in value.split(';')):
                 return False
         # Style sheets can hold links too: url(javascript:...).
         if _local(element.tag) == 'style' and 'javascript' in IGNORED_IN_SCHEME.sub('', element.text or '').lower():
@@ -117,10 +138,14 @@ def _read(upload):
     return data
 
 
-def _number(value):
-    """A length such as '1200', '1200px' or '1200.5' as a whole number, or None."""
-    match = re.match(r'\s*([0-9.]+)\s*(px)?\s*$', value or '')
-    return round(float(match.group(1))) if match else None
+def _side(value):
+    """A length such as '1200', '1200px' or '1200.5' as whole pixels, or None when it isn't a usable size."""
+    try:
+        length = float((value or '').strip().removesuffix('px'))
+    except ValueError:
+        return None
+    # The comparison is also false for "nan" and "inf".
+    return round(length) or None if 0 < length <= MAX_SVG_SIDE else None
 
 
 def _svg_size(data):
@@ -129,15 +154,12 @@ def _svg_size(data):
         root = ElementTree.fromstring(data)
     except ElementTree.ParseError:
         raise ValidationError(_('The file is not a readable SVG image.'))
-    width, height = _number(root.get('width')), _number(root.get('height'))
+    width, height = _side(root.get('width')), _side(root.get('height'))
     if width and height:
         return width, height
     view_box = (root.get('viewBox') or '').replace(',', ' ').split()
     if len(view_box) == 4:
-        try:
-            width, height = round(float(view_box[2])), round(float(view_box[3]))
-        except ValueError:
-            width = height = 0
-        if width > 0 and height > 0:
+        width, height = _side(view_box[2]), _side(view_box[3])
+        if width and height:
             return width, height
     return DEFAULT_SVG_SIZE

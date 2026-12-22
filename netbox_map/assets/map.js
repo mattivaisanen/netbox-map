@@ -2897,7 +2897,7 @@
         var sw = L.marker(b.getSouthWest(), { draggable: true, icon: handleIcon('corner') }).addTo(map);
         var ne = L.marker(b.getNorthEast(), { draggable: true, icon: handleIcon('corner') }).addTo(map);
         var middle = L.marker(b.getCenter(), { draggable: true, icon: handleIcon('move') }).addTo(map);
-        middle.bindTooltip(escapeHtml(overlay.data.name) + ': drag to move', { direction: 'top' });
+        middle.bindTooltip(t('{name}: drag to move', { name: escapeHtml(overlay.data.name) }), { direction: 'top' });
         var moveFrom = null;
 
         function redraw() {

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-22)
 
 New:
 
@@ -17,6 +17,17 @@ New:
   shown again from the bottom of the list.
 - Cables on front ports (patch cords) are no longer suggested. The new
   `suggest_front_ports` setting brings them back.
+- REST API: overlays have an `image_url`, the address that checks the user's
+  permission, and uploads take the map as `map=<id>`.
+- `python manage.py check` warns about wrong settings.
+
+Changed:
+
+- Names of objects and maps a user may not view are left out of lists,
+  exports, map pages and the REST API (`object` and `scope` are then empty).
+  Adding a marker or route needs permission to view its object.
+- New overlay files get names that can't be guessed.
+- Python 3.12 or later is required, as NetBox 4.7 does.
 
 Fixed:
 
@@ -27,6 +38,14 @@ Fixed:
   of much bigger, also when zoomed out.
 - Cables hidden from the sidebar no longer leave their trunk on the map
   or push the cables still shown into lanes.
+- **Discard** puts back what it can when another user changed the same map,
+  instead of failing.
+- An overlay whose image file is missing can be edited.
+- Images with an unusable size or too many pixels are refused or read at a
+  default size, instead of giving a server error.
+- More kinds of unsafe SVG content are refused.
+- The Markers column in the maps list shows the number of markers.
+- MapLibre GL JS is updated to 5.24.2, with its security fixes.
 
 ## 0.1.0 (2026-12-01)
 

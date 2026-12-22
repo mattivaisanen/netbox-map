@@ -3,7 +3,6 @@ import mimetypes
 import os
 
 from django.contrib import messages
-from django.db.models import Count
 from django.http import FileResponse, Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -13,11 +12,13 @@ from django.views.generic import View
 
 from netbox.object_actions import AddObject, BulkDelete, BulkExport
 from netbox.views import generic
+from utilities.query import count_related
 from utilities.views import ConditionalLoginRequiredMixin, register_model_view
 
 from . import cards, edit_session, filtersets, forms, tables, thumbnails, viewer
 from .choices import BaseLayerChoices
 from .models import Map, MapMarker, MapOverlay, MapShape
+from .visibility import VisibleRelationsMixin, visible_relations
 
 logger = logging.getLogger(__name__)
 
@@ -27,13 +28,13 @@ logger = logging.getLogger(__name__)
 #
 
 @register_model_view(Map, 'list', path='', detail=False)
-class MapListView(generic.ObjectListView):
+class MapListView(VisibleRelationsMixin, generic.ObjectListView):
     """
     All maps, as NetBox's usual table or as a grid of cards. ?view=grid or
     ?view=list switches; each user's last choice is kept in their NetBox
     preferences.
     """
-    queryset = Map.objects.select_related('parent', 'scope_type')
+    queryset = tables.with_marker_count(Map.objects.select_related('scope_type'))
     filterset = filtersets.MapFilterSet
     filterset_form = forms.MapFilterForm
     table = tables.MapTable
@@ -57,8 +58,7 @@ class MapListView(generic.ObjectListView):
         # The filters are already applied to self.queryset.
         maps = (
             self.queryset.restrict(user, 'view')
-            .annotate(marker_count=Count('markers', distinct=True), shape_count=Count('shapes', distinct=True))
-            .prefetch_related('scope')
+            .annotate(shape_count=count_related(MapShape, 'map'))
         )
         maps = list(maps[:self.GRID_LIMIT + 1])
         more_maps = len(maps) > self.GRID_LIMIT
@@ -80,8 +80,8 @@ class MapListView(generic.ObjectListView):
 
 
 @register_model_view(Map)
-class MapView(generic.ObjectView):
-    queryset = Map.objects.select_related('parent', 'scope_type')
+class MapView(VisibleRelationsMixin, generic.ObjectView):
+    queryset = Map.objects.select_related('scope_type')
     # Rows shown in each list under the map; the rest are a link away.
     PANEL_ROWS = 25
 
@@ -98,15 +98,16 @@ class MapView(generic.ObjectView):
     def get_extra_context(self, request, instance):
         """The map's submaps and parts, each as a table with its own add button."""
         sections = (
-            (_('Submaps'), Map, tables.MapTable, instance.children.all(), 'parent'),
-            (_('Markers'), MapMarker, tables.MapMarkerTable,
-             instance.markers.select_related('object_type').prefetch_related('object'), 'map'),
+            (_('Submaps'), Map, tables.MapTable, tables.with_marker_count(instance.children.all()), 'parent'),
+            (_('Markers'), MapMarker, tables.MapMarkerTable, instance.markers.select_related('object_type'), 'map'),
             (_('Overlays'), MapOverlay, tables.MapOverlayTable, instance.overlays.all(), 'map'),
             (_('Shapes'), MapShape, tables.MapShapeTable, instance.shapes.all(), 'map'),
         )
         panels = []
         for heading, model, table_class, queryset, field in sections:
-            queryset = queryset.restrict(request.user, 'view')
+            queryset = queryset.restrict(request.user, 'view').prefetch_related(
+                *visible_relations(model, request.user)
+            )
             count = queryset.count()
             table = table_class(queryset[:self.PANEL_ROWS], orderable=False)
             # A column naming this map says nothing on the map's own page.
@@ -130,7 +131,7 @@ class MapView(generic.ObjectView):
             })
         # The map itself. ?edit=1 turns on the editor, ?marker=<id> zooms to one marker.
         highlight = request.GET.get('marker')
-        data = viewer.map_data(instance, request, highlight=int(highlight) if str(highlight).isdigit() else None)
+        data = viewer.map_data(instance, request, highlight=int(highlight) if str(highlight).isdecimal() else None)
         can_edit = any(data['can'].values())
         editing = can_edit and request.GET.get('edit') == '1'
         # Discard needs a copy from when editing started; a page opened
@@ -160,7 +161,8 @@ class MapEditEndView(ConditionalLoginRequiredMixin, View):
             skipped = edit_session.discard(request, map_)
             if skipped:
                 messages.warning(request, _(
-                    '{count} changes could not be undone (no permission, or the image was already deleted).'
+                    '{count} changes could not be undone '
+                    '(no permission, a clash with another change, or the image was already deleted).'
                 ).format(count=skipped))
             else:
                 messages.success(request, _('Changes discarded.'))
@@ -171,13 +173,13 @@ class MapEditEndView(ConditionalLoginRequiredMixin, View):
 
 @register_model_view(Map, 'add', detail=False)
 @register_model_view(Map, 'edit')
-class MapEditView(generic.ObjectEditView):
+class MapEditView(VisibleRelationsMixin, generic.ObjectEditView):
     queryset = Map.objects.all()
     form = forms.MapForm
 
 
 @register_model_view(Map, 'delete')
-class MapDeleteView(generic.ObjectDeleteView):
+class MapDeleteView(VisibleRelationsMixin, generic.ObjectDeleteView):
     queryset = Map.objects.all()
 
 
@@ -188,16 +190,16 @@ class MapBulkImportView(generic.BulkImportView):
 
 
 @register_model_view(Map, 'bulk_edit', path='edit', detail=False)
-class MapBulkEditView(generic.BulkEditView):
-    queryset = Map.objects.all()
+class MapBulkEditView(VisibleRelationsMixin, generic.BulkEditView):
+    queryset = tables.with_marker_count(Map.objects.all())
     filterset = filtersets.MapFilterSet
     table = tables.MapTable
     form = forms.MapBulkEditForm
 
 
 @register_model_view(Map, 'bulk_delete', path='delete', detail=False)
-class MapBulkDeleteView(generic.BulkDeleteView):
-    queryset = Map.objects.all()
+class MapBulkDeleteView(VisibleRelationsMixin, generic.BulkDeleteView):
+    queryset = tables.with_marker_count(Map.objects.all())
     filterset = filtersets.MapFilterSet
     table = tables.MapTable
 
@@ -266,8 +268,8 @@ class OverlayImageView(ConditionalLoginRequiredMixin, View):
 
 
 @register_model_view(MapMarker, 'list', path='', detail=False)
-class MapMarkerListView(generic.ObjectListView):
-    queryset = MapMarker.objects.select_related('map', 'object_type').prefetch_related('object')
+class MapMarkerListView(VisibleRelationsMixin, generic.ObjectListView):
+    queryset = MapMarker.objects.select_related('map', 'object_type')
     filterset = filtersets.MapMarkerFilterSet
     filterset_form = forms.MapMarkerFilterForm
     table = tables.MapMarkerTable
@@ -276,18 +278,18 @@ class MapMarkerListView(generic.ObjectListView):
 
 @register_model_view(MapMarker, 'add', detail=False)
 @register_model_view(MapMarker, 'edit')
-class MapMarkerEditView(generic.ObjectEditView):
+class MapMarkerEditView(VisibleRelationsMixin, generic.ObjectEditView):
     queryset = MapMarker.objects.all()
     form = forms.MapMarkerForm
 
 
 @register_model_view(MapMarker, 'delete')
-class MapMarkerDeleteView(generic.ObjectDeleteView):
+class MapMarkerDeleteView(VisibleRelationsMixin, generic.ObjectDeleteView):
     queryset = MapMarker.objects.all()
 
 
 @register_model_view(MapMarker, 'bulk_delete', path='delete', detail=False)
-class MapMarkerBulkDeleteView(generic.BulkDeleteView):
+class MapMarkerBulkDeleteView(VisibleRelationsMixin, generic.BulkDeleteView):
     queryset = MapMarker.objects.all()
     filterset = filtersets.MapMarkerFilterSet
     table = tables.MapMarkerTable
@@ -295,7 +297,7 @@ class MapMarkerBulkDeleteView(generic.BulkDeleteView):
 
 # Shapes are drawn on the map, so there is no add form.
 @register_model_view(MapShape, 'list', path='', detail=False)
-class MapShapeListView(generic.ObjectListView):
+class MapShapeListView(VisibleRelationsMixin, generic.ObjectListView):
     queryset = MapShape.objects.select_related('map')
     filterset = filtersets.MapShapeFilterSet
     filterset_form = forms.MapShapeFilterForm
@@ -304,18 +306,18 @@ class MapShapeListView(generic.ObjectListView):
 
 
 @register_model_view(MapShape, 'edit')
-class MapShapeEditView(generic.ObjectEditView):
+class MapShapeEditView(VisibleRelationsMixin, generic.ObjectEditView):
     queryset = MapShape.objects.all()
     form = forms.MapShapeForm
 
 
 @register_model_view(MapShape, 'delete')
-class MapShapeDeleteView(generic.ObjectDeleteView):
+class MapShapeDeleteView(VisibleRelationsMixin, generic.ObjectDeleteView):
     queryset = MapShape.objects.all()
 
 
 @register_model_view(MapShape, 'bulk_delete', path='delete', detail=False)
-class MapShapeBulkDeleteView(generic.BulkDeleteView):
+class MapShapeBulkDeleteView(VisibleRelationsMixin, generic.BulkDeleteView):
     queryset = MapShape.objects.all()
     filterset = filtersets.MapShapeFilterSet
     table = tables.MapShapeTable

@@ -5,14 +5,14 @@ environment (on a standard install, `source /opt/netbox/venv/bin/activate`
 first):
 
 ```bash
-pip install git+https://github.com/mattivaisanen/netbox-map.git
+pip install git+https://github.com/mattivaisanen/netbox-map.git@v0.2.0
 ```
 
 To keep it installed across NetBox upgrades, add the same line to
 `/opt/netbox/local_requirements.txt`:
 
 ```text
-git+https://github.com/mattivaisanen/netbox-map.git
+git+https://github.com/mattivaisanen/netbox-map.git@v0.2.0
 ```
 
 Add it to `configuration.py`:
@@ -44,7 +44,10 @@ Permissions):
 | Upload and place images | `add`, `change`, `delete` on Overlay |
 | Draw lines, areas and circles | `add`, `change`, `delete` on Shape |
 
-A user also needs `view` on an object to see its name on a marker.
+A user also needs `view` on an object to see it on a map or its name in the
+marker list and the REST API, and to add a marker for it. The same goes for
+cables and other routes, and for maps linked to each other. Without it, a
+marker or map still shows its object's type and ID in the REST API.
 
 ## Overlay images
 
@@ -54,12 +57,29 @@ folder.
 
 Pages load overlays through the plugin (`/plugins/map/overlays/<id>/image/`),
 which checks the user's permission to view the overlay and adds headers that
-keep an SVG from running scripts.
+keep an SVG from running scripts. NetBox also serves its media folder at
+`/media/` to every signed-in user, without that check. New files therefore
+get a name that can't be guessed; upload older images again if they need the
+same protection.
+
+## With netbox-change-approval
+
+Maps are documentation, not network configuration, so they usually need no
+approval. netbox-change-approval asks for it only on maps themselves, not on
+markers, shapes or overlays. To leave maps out too:
+
+```python
+PLUGINS_CONFIG = {
+    'netbox_change_approval': {
+        'exempt_models': ['netbox_map.map'],
+    },
+}
+```
 
 ## Upgrading
 
 ```bash
-pip install --upgrade --force-reinstall --no-deps git+https://github.com/mattivaisanen/netbox-map.git
+pip install --upgrade --force-reinstall --no-deps git+https://github.com/mattivaisanen/netbox-map.git@v0.2.0
 cd /opt/netbox/netbox
 python manage.py migrate
 sudo systemctl restart netbox
