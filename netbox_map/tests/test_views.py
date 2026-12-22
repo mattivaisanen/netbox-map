@@ -303,7 +303,7 @@ class HiddenObjectTests(TestCase):
         response = self.client.post('/api/plugins/map/markers/', body, format='json')
         self.assertEqual(response.status_code, 400)
         self.assertEqual(
-            response.json(), {'object_id': [f'Related object not found using the provided value: {other.pk}.']},
+            response.json(), {'object_id': [f'No object was found for this value: {other.pk}.']},
         )
 
     def test_edits_keep_the_hidden_object(self):

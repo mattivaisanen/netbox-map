@@ -32,7 +32,7 @@ class VisibleObjectMixin:
             obj = content_type.model_class().objects.filter(pk=pk).first()
             if not sees(obj, request.user):
                 raise serializers.ValidationError(
-                    {id_field: [f'Related object not found using the provided value: {pk}.']}
+                    {id_field: [f'No object was found for this value: {pk}.']}
                 )
         return super().validate(data)
 

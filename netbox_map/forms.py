@@ -75,7 +75,7 @@ class MapForm(RotationMixin, HiddenObjectMixin, NetBoxModelForm):
     scope = GenericObjectChoiceField(
         label=_('Assigned to'), content_type_queryset=scope_types(), required=False, selector=True,
         hx_target_id='scope',
-        help_text=_("The map shows on this region's, site's or location's page."),
+        help_text=_('The map is shown on the page of this region, site or location.'),
     )
     comments = CommentField()
 
@@ -135,7 +135,8 @@ class MapOverlayForm(forms.ModelForm):
 
     fieldsets = (
         FieldSet('map', 'name', 'image', 'opacity', 'weight', name=_('Overlay')),
-        FieldSet('x_min', 'y_min', 'x_max', 'y_max', name=_('Corners (empty: place it on the map later)')),
+        FieldSet('x_min', 'y_min', 'x_max', 'y_max', name=_('Corners (leave blank to place the overlay on the '
+                                                            'map later)')),
     )
 
     class Meta:
@@ -149,15 +150,15 @@ class MapMarkerForm(HiddenObjectMixin, forms.ModelForm):
     object = GenericObjectChoiceField(
         label=_('Object'), content_type_queryset=marker_types(), required=False, selector=True,
         hx_target_id='marker-object',
-        help_text=_('A device, rack, site, another map, ... Leave empty for a text label.'),
+        help_text=_('For example, a device, rack, site or another map. Leave blank for a text label.'),
     )
     color = ColorField(required=False, label=_('Color'))
 
     fieldsets = (
         FieldSet('map', name=_('Map')),
         FieldSet('object', name=_('Object'), html_id='marker-object'),
-        FieldSet('label', 'description', 'icon', 'color', name=_('Look')),
-        FieldSet('x', 'y', name=_('Position (empty: place it on the map later)')),
+        FieldSet('label', 'description', 'icon', 'color', name=_('Appearance')),
+        FieldSet('x', 'y', name=_('Position (leave blank to place the marker on the map later)')),
     )
 
     class Meta:
@@ -204,14 +205,14 @@ class MapShapeForm(HiddenObjectMixin, forms.ModelForm):
     color = ColorField(label=_('Color'))
     link = DynamicModelChoiceField(queryset=Map.objects.all(), required=False, label=_('Opens map'))
     object = RouteChoiceField(
-        label=_('Route of'), content_type_queryset=ContentType.objects.filter(ROUTE_TYPES), required=False,
+        label=_('Route for'), content_type_queryset=ContentType.objects.filter(ROUTE_TYPES), required=False,
         selector=True, hx_target_id='shape-object',
-        help_text=_('The cable, cable bundle, circuit or wireless link this line is the route of.'),
+        help_text=_('This line shows the route of the selected cable, cable bundle, circuit or wireless link.'),
     )
 
     curved = forms.BooleanField(
         label=_('Curved'), required=False,
-        help_text=_('Bend smoothly through every point instead of turning sharply.'),
+        help_text=_('Draw a smooth curve through all points instead of straight lines.'),
     )
 
     fieldsets = (
@@ -223,7 +224,7 @@ class MapShapeForm(HiddenObjectMixin, forms.ModelForm):
         model = MapShape
         fields = ('label', 'description', 'color', 'level', 'link', 'radius')
         help_texts = {
-            'radius': _('Meters on a world map, pixels on an image-only map.'),
+            'radius': _('In meters on a world map, and in pixels on an image-only map.'),
         }
 
     def __init__(self, *args, **kwargs):
@@ -266,6 +267,6 @@ class MapMarkerFilterForm(MapPartFilterForm):
 
 class MapShapeFilterForm(MapPartFilterForm):
     model = MapShape
-    kind = forms.MultipleChoiceField(choices=ShapeKindChoices, required=False, label=_('Kind'))
+    kind = forms.MultipleChoiceField(choices=ShapeKindChoices, required=False, label=_('Type'))
 
     fieldsets = (FieldSet('q', 'map_id', 'kind'),)

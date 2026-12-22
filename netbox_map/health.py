@@ -119,7 +119,7 @@ def age_in_seconds(value, unit):
 def describe_age(seconds):
     """A short age for the dot's tooltip: '45 s ago', '12 min ago', '3 h ago', '2 d ago'."""
     seconds = max(seconds, 0)
-    for size, text in ((86400, _('{age} d ago')), (3600, _('{age} h ago')), (60, _('{age} min ago'))):
+    for size, text in ((86400, _('{age} days ago')), (3600, _('{age} h ago')), (60, _('{age} min ago'))):
         if seconds >= size:
             return text.format(age=int(seconds // size))
     return _('{age} s ago').format(age=int(seconds))

@@ -40,6 +40,10 @@ Changed:
 - A map with no image yet says so, with a button to add one.
 - An empty list of maps says what a map is for.
 - Python 3.12 or later is required, as NetBox 4.7 does.
+- All texts are reviewed and use clear, standard English. *Look* is now
+  *Appearance*, *Kind* is *Type* and *Route of* is *Route for*. Stored values,
+  settings and API fields keep their names; column headings in exports and
+  label texts in the API follow the new texts.
 
 Fixed:
 

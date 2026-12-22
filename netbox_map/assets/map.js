@@ -70,7 +70,7 @@
   }
 
   function failed(error) {
-    window.alert(t('Saving failed: {error}', { error: error.message }));
+    window.alert(t('The changes could not be saved: {error}', { error: error.message }));
   }
 
   // A round pin with an icon: the marker's own color, else the default
@@ -383,7 +383,7 @@
         var bar = L.DomUtil.create('div', 'leaflet-bar');
         var button = L.DomUtil.create('a', 'nbm-fit', bar);
         button.href = '#';
-        var title = hasStartView ? t('Back to the start view') : t('Show the whole map');
+        var title = hasStartView ? t('Return to the start view') : t('Show the whole map');
         button.title = title;
         button.setAttribute('role', 'button');
         button.setAttribute('aria-label', title);
@@ -1796,7 +1796,7 @@
       var kind = s.route_type ? '<span class="text-secondary small ms-auto text-nowrap">' + escapeHtml(s.route_type) + '</span>' : '';
       return '<div class="list-group-item d-flex align-items-center gap-2 px-3 py-1">' + dot + link + kind + '</div>';
     });
-    if (!rows.length) { rows.push('<div class="list-group-item text-secondary px-3 py-1">' + t('No cables yet') + '</div>'); }
+    if (!rows.length) { rows.push('<div class="list-group-item text-secondary px-3 py-1">' + t('No cables') + '</div>'); }
     return header + '<div class="list-group list-group-flush nbm-card-list">' + rows.join('') + '</div></div>';
   }
 
@@ -1805,7 +1805,7 @@
 
   // Said when a line or area would have fewer points than it needs.
   function tooFewPoints(kind) {
-    return kind === 'area' ? t('An area needs at least 3 points.') : t('A line needs at least 2 points.');
+    return kind === 'area' ? t('An area must have at least 3 points.') : t('A line must have at least 2 points.');
   }
 
   // `one` and `many` are texts with {count} in them.
@@ -2203,7 +2203,7 @@
       onAdd: function () {
         var form = L.DomUtil.create('form', 'nbm-search');
         form.innerHTML = '<input type="search" class="form-control form-control-sm" ' +
-          'placeholder="' + escapeHtml(geocoderUrl ? t('Place, address or lat, lon') : t('lat, lon')) + '" aria-label="' + escapeHtml(t('Go to')) + '">';
+          'placeholder="' + escapeHtml(geocoderUrl ? t('Place, address or coordinates') : t('lat, lon')) + '" aria-label="' + escapeHtml(t('Go to')) + '">';
         var input = form.querySelector('input');
         var list = L.DomUtil.create('div', 'list-group shadow-sm mt-1', form);
         // Zooms to a geocoder result: its outline when it has one, else its point.
@@ -2775,7 +2775,7 @@
       });
       L.DomUtil.create('span', 'fw-bold', crumbs).textContent = data.name;
     } else {
-      L.DomUtil.create('div', 'text-secondary small', where).textContent = t('Not assigned to a place.');
+      L.DomUtil.create('div', 'text-secondary small', where).textContent = t('Not assigned to a location.');
     }
 
     // Background layer of a world map.
@@ -3006,7 +3006,7 @@
         // nbmSure: the user agreed, and this is the click repeated below.
         if (!changed || discard.nbmSure) { return; }
         click.preventDefault();
-        askFirst(t('Throw away all changes made since you started editing?'), t('Discard Changes'), function () {
+        askFirst(t('Discard all changes that you made since you started editing?'), t('Discard Changes'), function () {
           discard.nbmSure = true;
           discard.click();
         });
@@ -3028,7 +3028,7 @@
     if (clearView) {
       clearView.addEventListener('click', function () {
         api('PATCH', data.api.map, { default_x: null, default_y: null, default_zoom: null })
-          .then(function () { say(t('The map now opens fitted to everything on it.')); }, failed);
+          .then(function () { say(t('The map now opens with all objects visible.')); }, failed);
       });
     }
 
@@ -3092,15 +3092,15 @@
       say(text + ' ' + t('Press Esc to cancel.'));
     }
 
-    // Lining up background layers: while "Line up" is on, dragging the map
+    // Lining up background layers: while "Align" is on, dragging the map
     // moves the background shown, to match the others (satellite photos and
     // street maps often differ by a few meters). Saved for this map.
     if (data.can.change_map && state.backgroundSection) {
       var row = L.DomUtil.create('div', 'd-flex align-items-center flex-wrap gap-2 mt-2', state.backgroundSection);
       var lineUp = L.DomUtil.create('button', 'btn btn-sm btn-outline-secondary', row);
       lineUp.type = 'button';
-      lineUp.innerHTML = '<i class="mdi mdi-arrow-all"></i> ' + t('Line up');
-      lineUp.title = t('Drag the map to move this background into line with the others');
+      lineUp.innerHTML = '<i class="mdi mdi-arrow-all"></i> ' + t('Align');
+      lineUp.title = t('Drag the map to align this background with the other backgrounds');
       var resetOffset = L.DomUtil.create('button', 'btn btn-sm btn-ghost-secondary', row);
       resetOffset.type = 'button';
       resetOffset.textContent = t('Reset');
@@ -3124,7 +3124,7 @@
         startTool({ align: true, stop: function () {
           map.dragging.enable();
           lineUp.classList.remove('active');
-        } }, t('Drag the map to move the "{name}" background. Click Line up again when done.', { name: state.baseLayerName }));
+        } }, t('Drag the map to move the background "{name}". Click Align again when you are done.', { name: state.baseLayerName }));
         map.dragging.disable();
         map.getContainer().style.cursor = 'move';
         lineUp.classList.add('active');
@@ -3164,14 +3164,14 @@
 
     toolbar.querySelectorAll('[data-nbm-place-marker]').forEach(function (button) {
       button.addEventListener('click', function () {
-        startTool({ place: button.getAttribute('data-nbm-place-marker') }, t('Click where "{name}" goes.', { name: button.getAttribute('data-nbm-name') }));
+        startTool({ place: button.getAttribute('data-nbm-place-marker') }, t('Click the position for "{name}".', { name: button.getAttribute('data-nbm-name') }));
       });
     });
 
     var addMarker = toolbar.querySelector('[data-nbm-add-marker]');
     if (addMarker) {
       addMarker.addEventListener('click', function () {
-        startTool({ add: true }, t('Click where the new marker goes.'));
+        startTool({ add: true }, t('Click the position for the new marker.'));
       });
     }
 
@@ -3180,9 +3180,9 @@
         var kind = button.getAttribute('data-nbm-draw');
         startTool({ draw: kind }, {
           circle: t('Click the center, then a point on the edge.'),
-          junction: t('Click where the junction (a manhole, cable well, pole, ...) goes.'),
-        }[kind] || t('Click the points, then Finish (or double-click the last point). Clicks on markers and junctions attach the line to them.') + ' ' +
-          t('Pieces snap straight across or up and down when nearly so: hold Shift to always snap, Alt to never snap.'));
+          junction: t('Click the position for the junction, for example a manhole, cable well or pole.'),
+        }[kind] || t('Click each point of the line, and then click Finish or double-click the last point. If you click a marker or a junction, the line is connected to it.') + ' ' +
+          t('Lines that are almost horizontal or vertical become straight. Hold Shift to always do this, or Alt to never do this.'));
         drawing = { kind: kind, points: [], anchors: [], preview: null, cursor: null };
         map.doubleClickZoom.disable();
         // Shift + click lines a point up (alignPoint), not zooms to a box.
@@ -3244,7 +3244,7 @@
         // A cable route is a line tied to a cable, bundle or circuit; a
         // wireless one to a wireless link.
         state.tool = null;
-        say(drawing.kind === 'wireless' ? t('Pick the wireless link.') : t('Pick what this route is for.'));
+        say(drawing.kind === 'wireless' ? t('Select the wireless link.') : t('Select what this route is for.'));
         pickRoute(state, drawing.points[drawing.points.length - 1], function (type, id) {
           api('POST', data.api.shapes, {
             map: data.id, kind: 'line', points: points, object_type: type, object_id: id, ends: line.ends, smooth: line.smooth,
@@ -3407,14 +3407,12 @@
     state.reshaping = stop;
     map.on('click', stop);
     var help = {
-      circle: t('Drag the middle to move the circle, the edge handle to resize it. Click the map when done.'),
-      junction: t('Drag the junction to move it; lines through it follow. Click the map when done.'),
-      line: t('Drag points to move them (an end onto another marker or junction to connect it there), a small midpoint ' +
-        'to add a sharp turn, hold Ctrl while dragging to curve the whole line, right-click a point to remove it. ' +
-        'Click the map when done.'),
-    }[kind] || t('Drag points to move them, a small midpoint to add one, right-click a point to remove it. Click the map when done.');
+      circle: t('Drag the center to move the circle, or drag the handle on the edge to change its size. Click the map when you are done.'),
+      junction: t('Drag the junction to move it. Lines that go through it also move. Click the map when you are done.'),
+      line: t('Drag a point to move it. Drag an end to another marker or junction to connect it. Drag a small point in the middle of a line to add a corner. Hold Ctrl while you drag to curve the whole line. Right-click a point to delete it. Click the map when you are done.'),
+    }[kind] || t('Drag a point to move it. Drag a small point in the middle of a line to add a new point. Right-click a point to delete it. Click the map when you are done.');
     if (kind === 'line' || kind === 'area') {
-      help += ' ' + t('Pieces snap straight across or up and down when nearly so: hold Shift to always snap, Alt to never snap.');
+      help += ' ' + t('Lines that are almost horizontal or vertical become straight. Hold Shift to always do this, or Alt to never do this.');
     }
     say(help);
 
@@ -3605,7 +3603,7 @@
     var results = box.querySelector('.nbm-results');
     var timer = null;
     if (filter) {
-      [{ value: '', label: t('Any type of end') }].concat(source.filters).forEach(function (choice) {
+      [{ value: '', label: t('All types') }].concat(source.filters).forEach(function (choice) {
         var option = document.createElement('option');
         option.value = choice.value;
         option.textContent = choice.label;
@@ -3644,7 +3642,7 @@
           item.addEventListener('click', function () { pick(obj, source.type); });
           results.appendChild(item);
         });
-        if (!json.results.length) { results.innerHTML = '<div class="text-secondary small p-1">' + t('Nothing found') + '</div>'; }
+        if (!json.results.length) { results.innerHTML = '<div class="text-secondary small p-1">' + t('No results found') + '</div>'; }
       }).catch(failed);
     }
     input.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(load, 250); });
@@ -3783,13 +3781,13 @@
     document.addEventListener('keydown', onKey);
 
     var head = L.DomUtil.create('div', 'd-flex align-items-center px-2 pt-1', panel);
-    L.DomUtil.create('div', 'small text-secondary flex-grow-1', head).textContent = t('Cables and wireless links in NetBox between racks and devices on this map');
+    L.DomUtil.create('div', 'small text-secondary flex-grow-1', head).textContent = t('Cables and wireless links in NetBox between the racks and devices on this map');
     var closeButton = L.DomUtil.create('button', 'btn-close btn-sm', head);
     closeButton.type = 'button';
     closeButton.setAttribute('aria-label', t('Close'));
     closeButton.addEventListener('click', close);
     var body = L.DomUtil.create('div', 'mt-1', panel);
-    body.innerHTML = '<div class="text-secondary small p-2">' + escapeHtml(t('Looking for cables…')) + '</div>';
+    body.innerHTML = '<div class="text-secondary small p-2">' + escapeHtml(t('Searching for cables…')) + '</div>';
 
     // Saves one route as a line from marker a to marker b.
     function addRoute(group, route) {
@@ -3851,13 +3849,13 @@
         add.disabled = true;
         addRoute(group, route).then(function () { done(add); }, function (error) { add.disabled = false; failed(error); });
       });
-      hideButton(row, [route], row, t('Hide: never suggest this again on this map'));
+      hideButton(row, [route], row, t('Hide this suggestion on this map'));
       return add;
     }
 
     // The hidden suggestions, each with a button to show it again.
     function showHidden() {
-      body.innerHTML = '<div class="text-secondary small p-2">' + escapeHtml(t('Looking for cables…')) + '</div>';
+      body.innerHTML = '<div class="text-secondary small p-2">' + escapeHtml(t('Searching for cables…')) + '</div>';
       api('GET', data.api.cable_suggestions + '?hidden=true').then(function (json) {
         body.innerHTML = '';
         L.DomUtil.create('div', 'small fw-bold px-2', body).textContent = t('Hidden suggestions');
@@ -3879,7 +3877,7 @@
           });
         });
         if (!json.results.length) {
-          L.DomUtil.create('div', 'text-secondary small p-2', body).textContent = t('Nothing is hidden.');
+          L.DomUtil.create('div', 'text-secondary small p-2', body).textContent = t('There are no hidden suggestions.');
         }
         var back = L.DomUtil.create('button', 'btn btn-sm btn-link px-2', body);
         back.type = 'button';
@@ -3903,7 +3901,7 @@
       body.innerHTML = '';
       if (!groups.length) {
         body.innerHTML = '<div class="text-secondary small p-2">' +
-          escapeHtml(t('Nothing to suggest: every cable and wireless link between racks and devices on this map has a line.')) + '</div>';
+          escapeHtml(t('There are no suggestions. All cables and wireless links between the racks and devices on this map are already shown.')) + '</div>';
         hiddenLink(hiddenCount);
         return;
       }
@@ -3924,7 +3922,7 @@
         var list = L.DomUtil.create('div', 'list-group list-group-flush nbm-results', section);
         var buttons = group.routes.map(function (route) { return routeRow(list, group, route); });
         if (group.routes.length < 2) { return; }
-        hideButton(title, group.routes, section, t('Hide all: never suggest these again on this map'));
+        hideButton(title, group.routes, section, t('Hide all these suggestions on this map'));
         // Add all: one after the other, so the lines share one path.
         var all = L.DomUtil.create('button', 'btn btn-sm btn-primary', title);
         all.type = 'button';
@@ -3944,7 +3942,7 @@
     }
 
     function load() {
-      body.innerHTML = '<div class="text-secondary small p-2">' + escapeHtml(t('Looking for cables…')) + '</div>';
+      body.innerHTML = '<div class="text-secondary small p-2">' + escapeHtml(t('Searching for cables…')) + '</div>';
       api('GET', data.api.cable_suggestions).then(function (json) { show(json.results, json.hidden); }, function (error) { close(); failed(error); });
     }
     load();

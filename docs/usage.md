@@ -53,7 +53,7 @@ corner shows or hides it) has:
 - **Location:** the parent maps and the region, site or location the map
   is assigned to, as links.
 - **Background:** on a world map, the background to show, such as
-  Simple, Regular or Satellite. While editing, **Line up** moves the background
+  Simple, Regular or Satellite. While editing, **Align** moves the background
   shown: drag the map until it lines up with the others, which are often a
   few meters apart. **Reset** puts it back. Saved for this map, for
   everyone.
@@ -107,7 +107,7 @@ because its file is deleted with it.
 | Change a choice in a pick list | **Back** at the top of a search goes back to the first choice (such as cable, cable bundle or circuit); a route already drawn is kept. |
 | Set where the map opens | Move and zoom the map, then **Set Start View**. **Clear Start View** goes back to fitting everything. |
 | Turn the map | Type the angle next to the turn icon. 90 puts north on the right. |
-| Add an image | **Add Image**. On a world map, **Place in View** then puts it in the middle of what you see. |
+| Add an image | **Add Image**. On a world map, **Place in Current View** then puts it in the middle of what you see. |
 | Move or stretch an image | Drag its round middle handle to move it, its square corner handles to stretch it. |
 | Change an image's opacity | The slider next to its name. |
 
@@ -208,8 +208,7 @@ with none shows its cable's.
 A label on an area or circle is always shown, in its middle until it is
 dragged elsewhere in the editor.
 
-**Level** is below ground, ground or above ground. A line is drawn
-dashed where it runs under an area or circle on a higher level: draw a
+**Level** is below ground, ground or above ground. A line is dashed where it goes under an area or circle on a higher level: draw a
 street as an area on *Above ground*, and cables crossing it are dashed
 there. Higher areas are also drawn over lower ones.
 
@@ -230,7 +229,7 @@ plain lines. This depends
 on the zoom: lines apart when zoomed in can share a lane when zoomed out.
 Nothing is saved; only the drawing changes.
 
-**Route of** (lines only) ties the line to a cable, cable bundle,
+**Route for** (lines only) ties the line to a cable, cable bundle,
 circuit or wireless link. The line then shows that object's card and colors. When the
 object is deleted from NetBox, the line stays as a plain line.
 

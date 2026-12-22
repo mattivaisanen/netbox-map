@@ -112,7 +112,7 @@ PLUGINS_CONFIG = {
 
 `default_colors` sets colors by kind, as hex such as `'4caf50'`:
 
-| Kind | Used for |
+| Type | Used for |
 |---|---|
 | `device`, `rack`, `object` | Markers of devices, racks and other objects without a color of their own, instead of their status color. |
 | `cable` | Cable routes without a color of their own whose cable has no color, instead of their status color. |

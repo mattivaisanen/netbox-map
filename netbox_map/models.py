@@ -84,11 +84,13 @@ class Map(NetBoxModel):
     parent = models.ForeignKey(
         to='self', verbose_name=_('parent'), on_delete=models.SET_NULL, related_name='children',
         blank=True, null=True,
-        help_text=_('The map this one is part of, such as the building of a floor plan.'),
+        help_text=_('The map that this map belongs to. For example, a floor plan can belong to the map of a '
+                    'building.'),
     )
     base_layer = models.CharField(
         verbose_name=_('base layer'), max_length=20, choices=BaseLayerChoices, default=BaseLayerChoices.WORLD,
-        help_text=_('World map: overlays sit on a real map. Image only: the first overlay is the whole map.'),
+        help_text=_('World map: overlays are shown on top of a real map. Image only: the first overlay is '
+                    'the whole map.'),
     )
     scope_type = models.ForeignKey(
         to='contenttypes.ContentType', on_delete=models.PROTECT, related_name='+',
@@ -105,7 +107,8 @@ class Map(NetBoxModel):
     rotation = models.FloatField(
         verbose_name=_('rotation'), default=0,
         validators=(MinValueValidator(-360), MaxValueValidator(360)),
-        help_text=_('Degrees the map is turned clockwise. 0 keeps north up, 90 puts north on the right.'),
+        help_text=_('How many degrees the map is turned clockwise. With 0, north is at the top. With 90, '
+                    'north is on the right.'),
     )
     # How far each background layer is moved to line up with the others,
     # by layer name: {"Satellite": [east, north]} in meters.
@@ -135,15 +138,16 @@ class Map(NetBoxModel):
         ancestor = self.parent
         while ancestor is not None:
             if self.pk and ancestor.pk == self.pk:
-                raise ValidationError({'parent': _('A map cannot be placed under itself or one of its submaps.')})
+                raise ValidationError({'parent': _('A map cannot belong to itself or to one of its submaps.')})
             ancestor = ancestor.parent
         if self.scope_type_id and self.scope_type.model not in MAP_SCOPE_TYPES:
             raise ValidationError({'scope': _('A map can be assigned to a region, site group, site or location.')})
         if bool(self.scope_type_id) != bool(self.scope_id):
-            raise ValidationError({'scope': _('Choose both the type and the object, or neither.')})
+            raise ValidationError({'scope': _('Select both the type and the object, or leave both blank.')})
         view = (self.default_x, self.default_y, self.default_zoom)
         if any(value is not None for value in view) and None in view:
-            raise ValidationError(_('Give the default position and zoom together, or none of them.'))
+            raise ValidationError(_('Enter both the default position and the zoom level, or leave them all '
+                                    'blank.'))
         offsets = self.layer_offsets
         if offsets and not (isinstance(offsets, dict) and all(
             isinstance(name, str) and isinstance(offset, list) and len(offset) == 2
@@ -151,7 +155,8 @@ class Map(NetBoxModel):
             for name, offset in offsets.items()
         )):
             raise ValidationError({'layer_offsets': _(
-                'Layer offsets look like {"Satellite": [1.5, -0.5]}: meters east and north, at most 1000.'
+                'Enter layer offsets in the format {"Satellite": [1.5, -0.5]}. The values are meters to the '
+                'east and to the north, up to 1000.'
             )})
         hidden = self.hidden_suggestions
         if hidden and not (isinstance(hidden, dict) and all(
@@ -160,8 +165,8 @@ class Map(NetBoxModel):
             for name, ids in hidden.items()
         )):
             raise ValidationError({'hidden_suggestions': _(
-                'Hidden suggestions look like {"dcim.cable": [12, 13]}: object IDs by type '
-                '(dcim.cable, dcim.cablebundle or wireless.wirelesslink).'
+                'Enter hidden suggestions in the format {"dcim.cable": [12, 13]}. The numbers are object IDs '
+                'of the type dcim.cable, dcim.cablebundle or wireless.wirelesslink.'
             )})
 
     @property
@@ -189,11 +194,12 @@ class MapOverlay(ChangeLoggedModel):
     image_height = models.PositiveIntegerField(verbose_name=_('image height'), editable=False, default=0)
     opacity = models.PositiveSmallIntegerField(
         verbose_name=_('opacity'), default=100, validators=[MinValueValidator(0), MaxValueValidator(100)],
-        help_text=_('Percent. 100 is solid, lower lets the map below show through.'),
+        help_text=_('The opacity in percent. With 100, the image is solid. With lower values, the map below '
+                    'is visible through the image.'),
     )
     weight = models.PositiveSmallIntegerField(
         verbose_name=_('weight'), default=100,
-        help_text=_('Overlays with a higher weight are drawn on top.'),
+        help_text=_('Overlays with a higher weight are shown on top.'),
     )
     # Bottom-left and top-right corners. See the module notes for units.
     x_min = models.FloatField(verbose_name=_('left'), blank=True, null=True)
@@ -233,9 +239,11 @@ class MapOverlay(ChangeLoggedModel):
         super().clean()
         corners = (self.x_min, self.y_min, self.x_max, self.y_max)
         if any(value is not None for value in corners) and None in corners:
-            raise ValidationError(_('Give all four corners, or none to place the overlay later.'))
+            raise ValidationError(_('Enter all four corners, or leave them all blank to place the overlay '
+                                    'later.'))
         if self.is_placed and (self.x_min >= self.x_max or self.y_min >= self.y_max):
-            raise ValidationError(_('Left must be less than right, and bottom less than top.'))
+            raise ValidationError(_('The left value must be less than the right value, and the bottom value '
+                                    'must be less than the top value.'))
 
     def save(self, *args, **kwargs):
         # Remember the pixel size whenever a new file comes in.
@@ -263,19 +271,22 @@ class MapMarker(ChangeLoggedModel):
     object = VisibleGenericForeignKey(ct_field='object_type', fk_field='object_id')
     label = models.CharField(
         verbose_name=_('label'), max_length=100, blank=True,
-        help_text=_("Shown instead of the object's name. Required for a marker with no object."),
+        help_text=_('This text is shown instead of the name of the object. It is required if the marker has '
+                    'no object.'),
     )
     description = models.CharField(
         verbose_name=_('description'), max_length=200, blank=True,
-        help_text=_("Shown when the mouse rests on the marker. Empty: the object's own description."),
+        help_text=_('This text is shown when you point to the marker. Leave blank to use the description of '
+                    'the object.'),
     )
     icon = models.CharField(
         verbose_name=_('icon'), max_length=50, blank=True,
-        help_text=_('A Material Design Icons name without the "mdi-" prefix, such as "router" or "server".'),
+        help_text=_('The name of a Material Design icon without the prefix "mdi-", for example "router" or '
+                    '"server".'),
     )
     color = ColorField(
         verbose_name=_('color'), blank=True,
-        help_text=_("Empty: the object's status color."),
+        help_text=_('Leave blank to use the status color of the object.'),
     )
     # Empty until the marker is placed on the map.
     x = models.FloatField(verbose_name=_('x'), blank=True, null=True)
@@ -315,21 +326,22 @@ class MapMarker(ChangeLoggedModel):
     def clean(self):
         super().clean()
         if bool(self.object_type_id) != bool(self.object_id):
-            raise ValidationError({'object': _('Choose both the type and the object, or neither.')})
+            raise ValidationError({'object': _('Select both the type and the object, or leave both blank.')})
         if self.object_type_id:
             if not marker_types().filter(pk=self.object_type_id).exists():
                 raise ValidationError({'object': _('Objects of this type cannot be placed on a map.')})
             model = self.object_type.model_class()
             if model is None or not model.objects.filter(pk=self.object_id).exists():
-                raise ValidationError({'object': _('No such object.')})
+                raise ValidationError({'object': _('This object does not exist.')})
             if model is Map and self.object_id == self.map_id:
-                raise ValidationError({'object': _('A map cannot link to itself.')})
+                raise ValidationError({'object': _('A map cannot have a link to itself.')})
         elif not self.label:
-            raise ValidationError({'label': _('A marker with no object needs a label.')})
+            raise ValidationError({'label': _('A marker without an object must have a label.')})
         if (self.x is None) != (self.y is None):
-            raise ValidationError(_('Give both x and y, or neither to place the marker later.'))
+            raise ValidationError(_('Enter both x and y, or leave both blank to place the marker later.'))
         if self.label_offset is not None and not number_pair(self.label_offset):
-            raise ValidationError({'label_offset': _('A label offset is [right, down] in pixels.')})
+            raise ValidationError({'label_offset': _('A label offset must have the format [right, down], in '
+                                                     'pixels.')})
 
 
 class MapShape(ChangeLoggedModel):
@@ -341,18 +353,21 @@ class MapShape(ChangeLoggedModel):
     through.
     """
     map = models.ForeignKey(to=Map, verbose_name=_('map'), on_delete=models.CASCADE, related_name='shapes')
-    kind = models.CharField(verbose_name=_('kind'), max_length=20, choices=ShapeKindChoices)
+    kind = models.CharField(verbose_name=_('type'), max_length=20, choices=ShapeKindChoices)
     label = models.CharField(verbose_name=_('label'), max_length=100, blank=True)
     description = models.CharField(
         verbose_name=_('description'), max_length=200, blank=True,
-        help_text=_("Shown when the mouse rests on the shape. Empty on a cable route: the cable's own description."),
+        help_text=_('This text is shown when you point to the shape. Leave blank to use the description of '
+                    'the cable, if the shape is a cable route.'),
     )
     color = ColorField(verbose_name=_('color'), default='2196f3')
-    points = models.JSONField(verbose_name=_('points'), default=list, help_text=_('A list of [x, y] pairs.'))
+    points = models.JSONField(verbose_name=_('points'), default=list, help_text=_('A list of points in the '
+                                                                                  'format [x, y].'))
     radius = models.FloatField(verbose_name=_('radius'), blank=True, null=True)
     link = models.ForeignKey(
         to=Map, verbose_name=_('opens map'), on_delete=models.SET_NULL, related_name='+', blank=True, null=True,
-        help_text=_('Clicking the shape opens this map, such as a building outline opening its floor plan.'),
+        help_text=_('This map opens when you click the shape. For example, the outline of a building can '
+                    'open its floor plan.'),
     )
     # A line can be the route of a cable, a cable bundle, a circuit or a wireless link.
     object_type = models.ForeignKey(
@@ -363,14 +378,14 @@ class MapShape(ChangeLoggedModel):
     object = VisibleGenericForeignKey(ct_field='object_type', fk_field='object_id')
     level = models.SmallIntegerField(
         verbose_name=_('level'), choices=ShapeLevelChoices, default=ShapeLevelChoices.GROUND,
-        help_text=_('A line is drawn dashed where it runs under an area or circle on a higher level.'),
+        help_text=_('A line is dashed where it goes under an area or circle on a higher level.'),
     )
     # What a line's points are attached to on the map, so they follow when it
     # moves: {"start": {"marker": <id>}, "end": {"shape": <id>}, "via":
     # [{"point": <index>, "shape": <id>}]}. "via" holds points in between, such
     # as junctions the line runs through. Only on the map: nothing is
     # connected in NetBox.
-    ends = models.JSONField(verbose_name=_('ends'), default=dict, blank=True)
+    ends = models.JSONField(verbose_name=_('connected ends'), default=dict, blank=True)
     # Points a line bends smoothly through, by index (the others are sharp
     # turns). Empty: a line of straight pieces.
     smooth = models.JSONField(verbose_name=_('smooth points'), default=list, blank=True)
@@ -397,34 +412,34 @@ class MapShape(ChangeLoggedModel):
             and all(isinstance(value, (int, float)) and not isinstance(value, bool) for value in point)
             for point in points
         ):
-            raise ValidationError({'points': _('Points must be a list of [x, y] number pairs.')})
+            raise ValidationError({'points': _('Points must be a list of number pairs in the format [x, y].')})
         least = {ShapeKindChoices.LINE: 2, ShapeKindChoices.AREA: 3, ShapeKindChoices.CIRCLE: 1}.get(self.kind, 1)
         if len(points) < least:
             raise ValidationError({'points': _('A {kind} needs at least {count} points.').format(
                 kind=self.get_kind_display().lower(), count=least,
             )})
         if self.kind == ShapeKindChoices.JUNCTION and len(points) != 1:
-            raise ValidationError({'points': _('A junction has one point.')})
+            raise ValidationError({'points': _('A junction must have exactly one point.')})
         if self.kind == ShapeKindChoices.CIRCLE:
             if len(points) != 1:
-                raise ValidationError({'points': _('A circle has one point, its center.')})
+                raise ValidationError({'points': _('A circle must have exactly one point, its center.')})
             if not self.radius or self.radius <= 0:
-                raise ValidationError({'radius': _('A circle needs a radius above zero.')})
+                raise ValidationError({'radius': _('The radius of a circle must be greater than zero.')})
         elif self.radius is not None:
             raise ValidationError({'radius': _('Only circles have a radius.')})
         if self.link_id and self.link_id == self.map_id:
-            raise ValidationError({'link': _('A shape cannot open the map it is on.')})
+            raise ValidationError({'link': _('A shape cannot open the map that it is on.')})
         if bool(self.object_type_id) != bool(self.object_id):
-            raise ValidationError({'object': _('Choose both the type and the object, or neither.')})
+            raise ValidationError({'object': _('Select both the type and the object, or leave both blank.')})
         if self.object_type_id:
             if self.kind != ShapeKindChoices.LINE:
                 raise ValidationError({'object': _('Only a line can be a route.')})
             if (self.object_type.app_label, self.object_type.model) not in ROUTE_MODELS:
                 raise ValidationError({'object': _(
-                    'A line can be the route of a cable, cable bundle, circuit or wireless link.'
+                    'Select a cable, cable bundle, circuit or wireless link for the route.'
                 )})
         if self.label_position is not None and not number_pair(self.label_position):
-            raise ValidationError({'label_position': _('A label position is [x, y].')})
+            raise ValidationError({'label_position': _('A label position must have the format [x, y].')})
         if self.smooth:
             if self.kind != ShapeKindChoices.LINE:
                 raise ValidationError({'smooth': _('Only a line can be curved.')})
@@ -432,14 +447,16 @@ class MapShape(ChangeLoggedModel):
                 isinstance(index, int) and not isinstance(index, bool) and 0 < index < len(points) - 1
                 for index in self.smooth
             ):
-                raise ValidationError({'smooth': _('Smooth points are indexes of points in between, such as [1, 2].')})
+                raise ValidationError({'smooth': _('Smooth points must be a list of point numbers between the '
+                                                   'first and the last point, for example [1, 2].')})
         if self.ends:
             if not self._valid_ends(len(points)):
                 raise ValidationError({'ends': _(
-                    'Ends look like {"start": {"marker": 1}, "end": {"shape": 2}, "via": [{"point": 1, "shape": 3}]}.'
+                    'Enter ends in the format '
+                    '{"start": {"marker": 1}, "end": {"shape": 2}, "via": [{"point": 1, "shape": 3}]}.'
                 )})
             if self.kind != ShapeKindChoices.LINE:
-                raise ValidationError({'ends': _('Only a line has ends.')})
+                raise ValidationError({'ends': _('Only a line can have ends.')})
 
     def _valid_ends(self, count):
         """Whether `ends` has the shape described on the field, for a line of `count` points."""

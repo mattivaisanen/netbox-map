@@ -81,7 +81,7 @@ class MapMarkerTable(NetBoxTable):
 class MapShapeTable(NetBoxTable):
     shape = tables.Column(accessor='pk', linkify=False, orderable=False, verbose_name=_('Shape'))
     map = tables.Column(linkify=True, verbose_name=_('Map'))
-    kind = columns.ChoiceFieldColumn(verbose_name=_('Kind'))
+    kind = columns.ChoiceFieldColumn(verbose_name=_('Type'))
     color = columns.ColorColumn(verbose_name=_('Color'))
     link = tables.Column(linkify=True, verbose_name=_('Opens map'))
     actions = columns.ActionsColumn(actions=('edit', 'delete'))

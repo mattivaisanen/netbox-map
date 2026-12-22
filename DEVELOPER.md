@@ -488,7 +488,7 @@ The same naming is used wherever cables are listed. `viewer.route_name()`
 gives cable routes "label · ends" for the sidebar and popups, with all
 ends of a map's cables loaded in one batch (`cable_search.prefetch_ends()`).
 `cards.card_context()` makes both ends a cable card's title and the label
-its subtitle. The shape form's **Route of** is `forms.RouteChoiceField`, a
+its subtitle. The shape form's **Route for** is `forms.RouteChoiceField`, a
 subclass of NetBox's `GenericObjectChoiceField`: after NetBox's own
 `prepare()` has set up the object selector, it points a cable selector at
 the cable search (`data-url`), shows `detail` under each option
@@ -512,7 +512,7 @@ match the SSID, description, or either interface's name, device, rack,
 location or site; `?near=` ranks links between both markers first, matched
 on the link's cached `_interface_a_device`/`_interface_b_device` (and their
 rack, location or site), in either direction. Names, cards and the
-**Route of** field work as for cables (`route_name()`, `card_context()`,
+**Route for** field work as for cables (`route_name()`, `card_context()`,
 `RouteChoiceField.SEARCHES`); the card shows `distance` with its unit.
 
 In `map.js`, shapes with `wireless` (set by `viewer._shape()`) are drawn
