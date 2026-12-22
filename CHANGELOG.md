@@ -46,6 +46,12 @@ Fixed:
   of much bigger, also when zoomed out.
 - Cables hidden from the sidebar no longer leave their trunk on the map
   or push the cables still shown into lanes.
+- A map card further down an object's page no longer shows a black
+  background in Chrome and Edge. The map is now drawn when the card
+  scrolls into view.
+- Scrolling an object's page past its map card scrolls the page, instead
+  of zooming the map until its background was gone. Hold Ctrl (Cmd on a
+  Mac) while scrolling to zoom the card's map.
 - The menu no longer marks **Maps** together with markers, overlays or shapes.
 - **Discard** puts back what it can when another user changed the same map,
   instead of failing.

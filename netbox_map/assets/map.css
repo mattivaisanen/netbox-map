@@ -140,3 +140,9 @@
 .nbm-map .leaflet-bar a:hover { background: var(--tblr-bg-surface-secondary); }
 .nbm-map .leaflet-bar a.leaflet-disabled { color: var(--tblr-disabled-color); }
 .nbm-map .leaflet-control-attribution a { color: var(--tblr-link-color); }
+
+/* Embedded maps (map.js guardWheel): the hint shown when the wheel scrolls the page past the map. */
+.nbm-wheel-hint { position: absolute; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center;
+  background: color-mix(in srgb, var(--tblr-black) 45%, transparent); color: var(--tblr-white); font-size: 1rem; font-weight: 600; pointer-events: none;
+  opacity: 0; transition: opacity .2s; }
+.nbm-wheel-hint.nbm-shown { opacity: 1; }

@@ -124,6 +124,8 @@ Esc cancels the current tool.
 - A region, site group, site or location page shows the maps assigned to
   it.
 - A rack page shows the maps the rack is on, with the rack marked.
+- Scrolling over these small maps scrolls the page. Hold Ctrl (Cmd on a Mac)
+  while scrolling to zoom the map.
 
 ## Maps
 
