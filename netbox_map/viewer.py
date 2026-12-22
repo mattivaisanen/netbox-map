@@ -7,21 +7,18 @@ assets/map.js.
 Positions go to the browser as stored (x, y). map.js turns them into
 Leaflet's [y, x] order.
 """
-from collections import defaultdict
-
 from django.middleware.csrf import get_token
 from django.urls import reverse
 from django.utils.http import urlencode
 
 from dcim.models import Cable
-from netbox.plugins import get_plugin_config
 from wireless.models import WirelessLink
 
 from . import cable_search, health, wireless_search
 from .choices import BaseLayerChoices
 from .models import MapMarker
-
-PLUGIN = 'netbox_map'
+from .settings import get_setting, hex_color, is_layer
+from .visibility import sees, visible_objects
 
 # Icons used when a marker has none of its own.
 DEFAULT_ICONS = {
@@ -44,12 +41,8 @@ COLOR_KINDS = ('device', 'rack', 'object', 'cable', 'wireless', 'line', 'area', 
 
 def default_colors():
     """The `default_colors` setting as {kind: '#rrggbb'}, skipping anything that isn't a color."""
-    colors = {}
-    for kind, value in (get_plugin_config(PLUGIN, 'default_colors') or {}).items():
-        value = str(value).strip().lstrip('#').lower()
-        if kind in COLOR_KINDS and len(value) == 6 and all(c in '0123456789abcdef' for c in value):
-            colors[kind] = f'#{value}'
-    return colors
+    colors = {kind: hex_color(value) for kind, value in (get_setting('default_colors') or {}).items()}
+    return {kind: color for kind, color in colors.items() if color and kind in COLOR_KINDS}
 
 
 def tile_settings():
@@ -57,36 +50,10 @@ def tile_settings():
         # Each with at least a name and a tile `url` or a vector `style`; see __init__.py.
         'layers': [
             {'max_zoom': 19, 'attribution': '', **layer}
-            for layer in get_plugin_config(PLUGIN, 'base_layers') or [] if layer.get('url') or layer.get('style')
+            for layer in get_setting('base_layers') or [] if is_layer(layer)
         ],
-        'geocoder_url': get_plugin_config(PLUGIN, 'geocoder_url'),
+        'geocoder_url': get_setting('geocoder_url'),
     }
-
-
-def visible_objects(objects, user):
-    """
-    The objects among `objects` the user may see, as a set of (model, pk).
-    One query per kind of object, however many there are.
-    """
-    by_model = defaultdict(set)
-    for obj in objects:
-        if obj is not None:
-            by_model[type(obj)].add(obj.pk)
-    visible = set()
-    for model, pks in by_model.items():
-        if hasattr(model.objects, 'restrict'):
-            pks = model.objects.restrict(user, 'view').filter(pk__in=pks).order_by().values_list('pk', flat=True)
-        visible.update((model, pk) for pk in pks)
-    return visible
-
-
-def _sees(obj, user, visible):
-    """Whether the user may see `obj`; `visible` is from visible_objects(), or None to ask now."""
-    if obj is None:
-        return False
-    if visible is None:
-        visible = visible_objects([obj], user)
-    return (type(obj), obj.pk) in visible
 
 
 def describe(part, obj=None):
@@ -103,7 +70,7 @@ def _marker(marker, user, visible=None, health_config=None):
     `health_config` is health.settings() read once per map ({} when off); None: read it here.
     """
     obj = marker.object
-    if marker.object_type_id and not _sees(obj, user, visible):
+    if marker.object_type_id and not sees(obj, user, visible):
         return None
     type_label = f'{marker.object_type.app_label}.{marker.object_type.model}' if marker.object_type_id else ''
     status_color = obj.get_status_color() if obj is not None and hasattr(obj, 'get_status_color') else None
@@ -157,7 +124,7 @@ def _overlay(overlay):
 def route_object(shape, user, visible=None):
     """The cable, cable bundle, circuit or wireless link `shape` is the route of, if the user may see it."""
     obj = shape.object if shape.object_type_id else None
-    return obj if _sees(obj, user, visible) else None
+    return obj if sees(obj, user, visible) else None
 
 
 def route_name(route):
@@ -175,6 +142,7 @@ def route_name(route):
 
 def _shape(shape, user, visible=None):
     route = route_object(shape, user, visible)
+    link = shape.link if sees(shape.link, user, visible) else None
     return {
         'id': shape.pk,
         'kind': shape.kind,
@@ -188,8 +156,8 @@ def _shape(shape, user, visible=None):
         'ends': shape.ends or {},
         'smooth': shape.smooth or [],
         'label_position': shape.label_position,
-        'link_url': shape.link.get_absolute_url() if shape.link_id else None,
-        'link_name': shape.link.name if shape.link_id else None,
+        'link_url': link.get_absolute_url() if link else None,
+        'link_name': link.name if link else None,
         # The route's object: 'app.model:id', its kind and name, and its status
         # color for drawing the line when the cable has no color of its own.
         'object': f'{shape.object_type.app_label}.{shape.object_type.model}:{shape.object_id}' if route else None,
@@ -254,24 +222,29 @@ def _search_sources(map_, user):
     return sources
 
 
-def _place(map_):
+def _place(map_, user):
     """
     Where the map is, for the sidebar: its parent maps from the top down,
-    then the region, site or location it is assigned to.
+    then the region, site or location it is assigned to. Only what the user
+    may see.
     """
-    place = []
+    steps = []  # (object, its kind)
     ancestor = map_.parent
-    while ancestor is not None and len(place) < 20:
-        place.insert(0, {'label': ancestor.name, 'url': ancestor.get_absolute_url(), 'kind': 'map'})
+    while ancestor is not None and len(steps) < 20:
+        steps.insert(0, (ancestor, 'map'))
         ancestor = ancestor.parent
     scope = map_.scope if map_.scope_type_id else None
     if scope is not None:
         # A location's site, a site's region: one step up says where it is.
         site = getattr(scope, 'site', None)
         if site is not None:
-            place.append({'label': str(site), 'url': site.get_absolute_url(), 'kind': 'site'})
-        place.append({'label': str(scope), 'url': scope.get_absolute_url(), 'kind': map_.scope_type.model})
-    return place
+            steps.append((site, 'site'))
+        steps.append((scope, map_.scope_type.model))
+    visible = visible_objects([obj for obj, kind in steps], user)
+    return [
+        {'label': str(obj), 'url': obj.get_absolute_url(), 'kind': kind}
+        for obj, kind in steps if sees(obj, user, visible)
+    ]
 
 
 def map_data(map_, request, highlight=None):
@@ -285,7 +258,8 @@ def map_data(map_, request, highlight=None):
     )
     shapes = list(map_.shapes.restrict(user, 'view').select_related('link', 'object_type').prefetch_related('object'))
     visible = visible_objects(
-        [m.object for m in markers if m.object_type_id] + [s.object for s in shapes if s.object_type_id], user
+        [m.object for m in markers if m.object_type_id] + [s.object for s in shapes if s.object_type_id]
+        + [s.link for s in shapes if s.link_id], user
     )
     # The ends of cable and wireless routes, named by route_name(), in a fixed number of queries.
     cable_search.prefetch_ends(s.object for s in shapes if isinstance(s.object, Cable))
@@ -308,7 +282,7 @@ def map_data(map_, request, highlight=None):
         'rotation': map_.rotation,
         'layer_offsets': map_.layer_offsets or {},
         'default_colors': default_colors(),
-        'place': _place(map_),
+        'place': _place(map_, user),
         'submaps': [
             {'name': child.name, 'url': child.get_absolute_url()}
             for child in map_.children.restrict(user, 'view').order_by('name')

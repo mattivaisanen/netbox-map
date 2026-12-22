@@ -13,7 +13,7 @@ class NetBoxMapConfig(PluginConfig):
         'Maps in NetBox: world maps or your own floor plans, with image overlays, drawn shapes, '
         'and devices, racks and other objects placed on them.'
     )
-    version = '0.1.0'
+    version = '0.2.0'
     author = 'Matti'
     base_url = 'map'
     # The oldest NetBox release the tests run on.
@@ -65,8 +65,8 @@ class NetBoxMapConfig(PluginConfig):
         # Show a rack's front elevation on its card.
         'rack_elevation': True,
         # Colors used when a marker or shape has none of its own, by kind:
-        # device, rack, object (other markers), cable, line, area, circle,
-        # junction. Hex, such as '4caf50'. Unset kinds keep the built-in
+        # device, rack, object (other markers), cable, wireless, line, area,
+        # circle, junction. Hex, such as '4caf50'. Unset kinds keep the built-in
         # look (status colors for markers and cables).
         'default_colors': {},
         # A colored dot on device markers showing how fresh a value on the
@@ -84,7 +84,7 @@ class NetBoxMapConfig(PluginConfig):
     def ready(self):
         super().ready()
 
-        from . import signals
+        from . import settings, signals  # noqa: F401 (settings registers its check)
 
         signals.connect()
 

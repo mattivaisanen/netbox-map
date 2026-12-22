@@ -12,11 +12,12 @@ from wireless.models import WirelessLink
 
 from .. import cable_search, cable_suggestions, filtersets, wireless_search
 from ..models import Map, MapMarker, MapOverlay, MapShape
+from ..visibility import VisibleRelationsAPIMixin
 from . import serializers
 
 
-class MapViewSet(NetBoxModelViewSet):
-    queryset = Map.objects.select_related('parent', 'scope_type').prefetch_related('tags')
+class MapViewSet(VisibleRelationsAPIMixin, NetBoxModelViewSet):
+    queryset = Map.objects.select_related('scope_type').prefetch_related('tags')
     serializer_class = serializers.MapSerializer
     filterset_class = filtersets.MapFilterSet
 
@@ -58,13 +59,13 @@ class MapOverlayViewSet(NetBoxModelViewSet):
     parser_classes = (JSONParser, FormParser, MultiPartParser)
 
 
-class MapMarkerViewSet(NetBoxModelViewSet):
-    queryset = MapMarker.objects.select_related('map', 'object_type').prefetch_related('object')
+class MapMarkerViewSet(VisibleRelationsAPIMixin, NetBoxModelViewSet):
+    queryset = MapMarker.objects.select_related('map', 'object_type')
     serializer_class = serializers.MapMarkerSerializer
     filterset_class = filtersets.MapMarkerFilterSet
 
 
-class MapShapeViewSet(NetBoxModelViewSet):
+class MapShapeViewSet(VisibleRelationsAPIMixin, NetBoxModelViewSet):
     queryset = MapShape.objects.select_related('map')
     serializer_class = serializers.MapShapeSerializer
     filterset_class = filtersets.MapShapeFilterSet

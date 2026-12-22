@@ -26,10 +26,10 @@ from django.db.models import Q
 from django.utils.translation import ngettext
 
 from dcim.models import Cable, CableBundle, CableTermination, Device, FrontPort, Rack
-from netbox.plugins import get_plugin_config
 from wireless.models import WirelessLink
 
 from . import cable_search, wireless_search
+from .settings import get_setting
 
 # Cables looked at, at most. A map with more cables than this between its
 # racks lists the first ones; the rest show up once these are drawn. The
@@ -159,7 +159,7 @@ def suggestions(map_, user):
         .exclude(pk__in=routed[Cable] | hidden[Cable])
         .exclude(bundle_id__in=routed[CableBundle] | hidden[CableBundle])
     )
-    if not get_plugin_config('netbox_map', 'suggest_front_ports'):
+    if not get_setting('suggest_front_ports'):
         # Patch cords: any cable with an end on a front port.
         front_port = ContentType.objects.get_for_model(FrontPort)
         visible = visible.exclude(

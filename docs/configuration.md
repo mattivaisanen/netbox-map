@@ -1,7 +1,8 @@
 # Configuration
 
 Settings live under `PLUGINS_CONFIG['netbox_map']` in NetBox's
-`configuration.py`. All are optional.
+`configuration.py`. All are optional. A setting of the wrong type falls back
+to its default; `python manage.py check` lists such mistakes.
 
 | Key | Type | Default | Description |
 |---|---|---|---|

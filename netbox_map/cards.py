@@ -14,11 +14,9 @@ from django.utils.http import urlencode
 from django.utils.translation import gettext as _
 
 from dcim.models import Device
-from netbox.plugins import get_plugin_config
 
 from . import cable_search, wireless_search
-
-PLUGIN = 'netbox_map'
+from .settings import get_setting
 
 # Fields shown when `hover_fields` doesn't name the object's type.
 DEFAULT_HOVER_FIELDS = {
@@ -43,7 +41,7 @@ ELEVATION_SIZE = {'unit_width': 160, 'unit_height': 12, 'legend_width': 24, 'inc
 
 def hover_fields(type_label):
     """The field names to show for objects of type 'app.model'."""
-    configured = get_plugin_config(PLUGIN, 'hover_fields') or {}
+    configured = get_setting('hover_fields') or {}
     if type_label in configured:
         return configured[type_label]
     return DEFAULT_HOVER_FIELDS.get(type_label, OTHER_FIELDS)
@@ -125,7 +123,7 @@ def card_context(obj, object_type, user, description=''):
     }
     if type_label == 'dcim.rack':
         # Racks: the elevation beside the details, and the devices in the rack.
-        if get_plugin_config(PLUGIN, 'rack_elevation'):
+        if get_setting('rack_elevation'):
             context['elevation_url'] = (
                 reverse('dcim-api:rack-elevation', kwargs={'pk': obj.pk})
                 + '?' + urlencode({'face': 'front', 'render': 'svg', **ELEVATION_SIZE})

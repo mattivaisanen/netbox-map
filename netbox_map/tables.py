@@ -2,8 +2,15 @@ import django_tables2 as tables
 from django.utils.translation import gettext_lazy as _
 
 from netbox.tables import NetBoxTable, columns
+from utilities.query import count_related
 
 from .models import Map, MapMarker, MapOverlay, MapShape
+
+
+def with_marker_count(queryset):
+    """Adds what the maps table's Markers column shows."""
+    return queryset.annotate(marker_count=count_related(MapMarker, 'map'))
+
 
 PLACED = '{% load helpers %}{% checkmark record.is_placed %}'
 
@@ -14,8 +21,11 @@ class MapTable(NetBoxTable):
     base_layer = columns.ChoiceFieldColumn(verbose_name=_('Base layer'))
     scope_type = columns.ContentTypeColumn(verbose_name=_('Assigned to (type)'))
     scope = tables.Column(linkify=True, orderable=False, verbose_name=_('Assigned to'))
+    # Named like the relation, so users' saved columns keep working; the
+    # count itself is annotated by with_marker_count().
     markers = columns.LinkedCountColumn(
-        viewname='plugins:netbox_map:mapmarker_list', url_params={'map_id': 'pk'}, verbose_name=_('Markers'),
+        accessor='marker_count', viewname='plugins:netbox_map:mapmarker_list',
+        url_params={'map_id': 'pk'}, verbose_name=_('Markers'),
     )
     tags = columns.TagColumn(url_name='plugins:netbox_map:map_list')
 

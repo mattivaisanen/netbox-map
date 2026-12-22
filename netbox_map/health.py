@@ -15,10 +15,9 @@ from datetime import date, datetime
 
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
+from django.utils.translation import gettext as _
 
-from netbox.plugins import get_plugin_config
-
-PLUGIN = 'netbox_map'
+from .settings import get_setting, hex_color
 
 logger = logging.getLogger(__name__)
 
@@ -39,24 +38,16 @@ DEFAULTS = {
 }
 
 
-def _color(value):
-    """'#rrggbb' from a hex color setting, or None when it isn't one."""
-    value = str(value or '').strip().lstrip('#').lower()
-    if len(value) == 6 and all(c in '0123456789abcdef' for c in value):
-        return f'#{value}'
-    return None
-
-
 def settings():
     """The `device_health` setting with defaults filled in, or None when no field is set."""
-    config = {**DEFAULTS, **(get_plugin_config(PLUGIN, 'device_health') or {})}
+    config = {**DEFAULTS, **(get_setting('device_health') or {})}
     field = str(config['field'] or '').strip()
     if not field:
         return None
     levels = []
     for level in config['levels'] or []:
         try:
-            limit, color = float(level[0]), _color(level[1])
+            limit, color = float(level[0]), hex_color(level[1])
         except (TypeError, ValueError, IndexError):
             logger.warning('device_health: skipping level %r, expected [age, color]', level)
             continue
@@ -67,8 +58,8 @@ def settings():
         'label': config['label'] or field.split('.')[-1].replace('_', ' ').capitalize(),
         'unit': config['unit'] if config['unit'] in UNITS else DEFAULTS['unit'],
         'levels': sorted(levels),
-        'over': _color(config['over']),
-        'missing': _color(config['missing']),
+        'over': hex_color(config['over']),
+        'missing': hex_color(config['missing']),
     }
 
 
@@ -115,10 +106,10 @@ def age_in_seconds(value, unit):
 def describe_age(seconds):
     """A short age for the dot's tooltip: '45 s ago', '12 min ago', '3 h ago', '2 d ago'."""
     seconds = max(seconds, 0)
-    for size, suffix in ((86400, 'd'), (3600, 'h'), (60, 'min')):
+    for size, text in ((86400, _('{age} d ago')), (3600, _('{age} h ago')), (60, _('{age} min ago'))):
         if seconds >= size:
-            return f'{int(seconds // size)} {suffix} ago'
-    return f'{int(seconds)} s ago'
+            return text.format(age=int(seconds // size))
+    return _('{age} s ago').format(age=int(seconds))
 
 
 def device_health(obj, config):
@@ -128,7 +119,7 @@ def device_health(obj, config):
     """
     seconds = age_in_seconds(read_value(obj, config['field']), config['unit'])
     if seconds is None:
-        color, text = config['missing'], 'no value'
+        color, text = config['missing'], _('no value')
     else:
         limit_seconds = UNITS[config['unit']]
         color = next((c for limit, c in config['levels'] if seconds <= limit * limit_seconds), config['over'])

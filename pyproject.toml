@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "netbox-map"
-version = "0.1.0"
+version = "0.2.0"
 description = "Maps in NetBox: world maps or your own floor plans, with image overlays, drawn shapes, and devices, racks and other objects placed on them."
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 authors = [{ name = "Matti" }]
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 # NetBox itself provides Django and everything else the plugin uses. The
 # supported NetBox versions are checked at startup (min_version in
 # netbox_map/__init__.py).
@@ -23,6 +23,7 @@ classifiers = [
 [project.urls]
 Homepage = "https://github.com/mattivaisanen/netbox-map"
 Documentation = "https://github.com/mattivaisanen/netbox-map/tree/main/docs"
+Issues = "https://github.com/mattivaisanen/netbox-map/issues"
 Changelog = "https://github.com/mattivaisanen/netbox-map/blob/main/CHANGELOG.md"
 
 [tool.setuptools.packages.find]
@@ -48,8 +49,7 @@ select = ["E", "F", "W", "I"]
 known-first-party = ["netbox_map"]
 split-on-trailing-comma = false
 # NetBox's own packages, imported after Django like in NetBox itself.
-known-third-party = ["django", "rest_framework"]
 section-order = ["future", "standard-library", "third-party", "netbox", "first-party", "local-folder"]
 
 [tool.ruff.lint.isort.sections]
-netbox = ["core", "dcim", "circuits", "extras", "ipam", "netbox", "tenancy", "users", "utilities", "virtualization", "wireless"]
+netbox = ["circuits", "core", "dcim", "extras", "ipam", "netbox", "tenancy", "users", "utilities", "virtualization", "vpn", "wireless"]
