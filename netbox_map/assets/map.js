@@ -36,10 +36,11 @@
   function toLatLng(x, y) { return L.latLng(y, x); }
   function fromLatLng(latlng) { return { x: latlng.lng, y: latlng.lat }; }
 
+  // Text made safe to put in HTML, both between tags and inside quoted attributes.
   function escapeHtml(text) {
-    var div = document.createElement('div');
-    div.textContent = text == null ? '' : String(text);
-    return div.innerHTML;
+    return String(text == null ? '' : text).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
   }
 
   // Set by render() from the page's data; NetBox's CSRF cookie can't be read from JavaScript.
