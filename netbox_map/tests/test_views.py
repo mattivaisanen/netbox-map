@@ -38,6 +38,15 @@ class PageTests(TestCase):
                 self.assertEqual(response.status_code, 200)
         self.assertContains(self.client.get(map_.get_absolute_url()), 'Entrance')
 
+    def test_maps_have_their_own_address_and_the_old_one_works(self):
+        map_ = make_map()
+        plugin = reverse('plugins:netbox_map:mapmarker_list').removesuffix('markers/')
+        self.assertEqual(reverse('plugins:netbox_map:map_list'), f'{plugin}maps/')
+        self.assertEqual(map_.get_absolute_url(), f'{plugin}maps/{map_.pk}/')
+        for old in ('', 'add/', f'{map_.pk}/', f'{map_.pk}/edit/', f'{map_.pk}/?edit=1'):
+            with self.subTest(address=old):
+                self.assertEqual(self.client.get(plugin + old).status_code, 200)
+
     def test_maps_list_counts_markers(self):
         map_ = make_map()
         MapMarker.objects.create(map=map_, label='Entrance')
@@ -336,6 +345,32 @@ class ScriptTextTests(TestCase):
                     self.assertIn(text, TEXTS)
 
 
+class ColorTests(SimpleTestCase):
+    """Colors come from NetBox's theme, apart from the few named here."""
+    ALLOWED = {
+        'map.js': {'#2196f3'},  # DEFAULT_COLOR, saved with each new shape
+        'models.py': {'2196f3'},  # the same color, as the field's default
+        'export.js': {'#000', '#fff'},  # paper and ink of exported pictures
+        # Not colors on a page: examples in texts, and a cable's number.
+        '__init__.py': {'4caf50'},
+        'settings.py': {'4caf50'},
+        'health.py': {'4caf50'},
+        'cable_search.py': {'#123'},
+    }
+    # '#rgb' to '#rrggbbaa', rgb() and hsl(), and NetBox's quoted 'rrggbb'.
+    COLOR = re.compile(r"""#[0-9a-fA-F]{3,8}\b|\b(?:rgb|hsl)a?\(|(?<=['"])[0-9a-fA-F]{6}(?=['"])""")
+
+    def test_no_fixed_colors(self):
+        plugin = Path(__file__).resolve().parent.parent
+        files = [plugin / 'assets' / name for name in ('map.css', 'map.js', 'export.js')]
+        files += plugin.glob('templates/**/*.html')
+        files += [path for path in plugin.rglob('*.py') if not {'tests', 'migrations'} & set(path.parts)]
+        for path in files:
+            with self.subTest(file=path.relative_to(plugin)):
+                found = set(self.COLOR.findall(path.read_text()))
+                self.assertEqual(found - self.ALLOWED.get(path.name, set()), set())
+
+
 class ScriptEscapingTests(SimpleTestCase):
     def test_text_is_escaped_for_tags_and_attributes(self):
         assets = Path(__file__).resolve().parent.parent / 'assets'
@@ -394,7 +429,7 @@ class MapViewTests(TestCase):
         map_ = make_map()
         marker = MapMarker.objects.create(map=map_, object=device.rack, x=1, y=2)
         response = self.client.get(device.get_absolute_url())
-        self.assertContains(response, 'Show on map')
+        self.assertContains(response, 'Show on Map')
         self.assertContains(response, f'{map_.get_absolute_url()}?marker={marker.pk}')
 
     def test_assigned_map_shows_on_site_page(self):
@@ -598,13 +633,16 @@ class MapViewTests(TestCase):
                 return self.client.get(url).json()['health']
 
         # Minutes since the device was last seen, against the default levels (5, 15).
-        self.assertEqual(dot(2), {'color': '#4caf50', 'title': 'Last seen: 2 min ago'})
-        self.assertEqual(dot('10')['color'], '#ff9800')
-        self.assertEqual(dot(60)['color'], '#f44336')
+        self.assertEqual(dot(2), {'color': 'var(--tblr-green)', 'title': 'Last seen: 2 min ago'})
+        self.assertEqual(dot('10')['color'], 'var(--tblr-orange)')
+        self.assertEqual(dot(60)['color'], 'var(--tblr-red)')
         # A time is turned into its age; own levels and unit.
         recent = (timezone.now() - timedelta(seconds=30)).isoformat()
         self.assertEqual(dot(recent, levels=[[1, '00ff00']], unit='hours')['color'], '#00ff00')
-        # No value: grey, or no dot at all.
+        # Without colors in the setting: NetBox's theme colors.
+        self.assertEqual(dot(recent)['color'], 'var(--tblr-green)')
+        # No value: gray, or no dot at all.
+        self.assertEqual(dot(None)['color'], 'var(--tblr-gray-500)')
         self.assertEqual(dot(None)['title'], 'Last seen: no value')
         self.assertIsNone(dot(None, missing=''))
 

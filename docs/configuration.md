@@ -12,7 +12,7 @@ to its default; `python manage.py check` lists such mistakes.
 | `geocoder_url` | string | `'https://nominatim.openstreetmap.org/search'` | Address of a [Nominatim](https://nominatim.org)-compatible search, used by the place box in the map editor. The browser calls it directly. Empty: the box accepts only coordinates. |
 | `hover_fields` | dict | `{}` | Details on the card shown when the mouse rests on a marker or a cable route, per object type. See below. |
 | `rack_elevation` | boolean | `True` | Show a rack's front elevation on its card. |
-| `suggest_front_ports` | boolean | `False` | **Suggest cables** also lists cables with an end on a front port (patch cords). Off: only cables between rear ports, interfaces and other ports are suggested. |
+| `suggest_front_ports` | boolean | `False` | **Suggest Cables** also lists cables with an end on a front port (patch cords). Off: only cables between rear ports, interfaces and other ports are suggested. |
 
 Image-only maps never load tiles.
 
@@ -143,9 +143,12 @@ a person. Resting the mouse on the dot shows the field and the age.
 | `field` | string | `''` | Where the value is: `cf.` and a custom field's name, or a path through the device's attributes with dots. Empty: no dots. |
 | `label` | string | the field's name | Shown before the age in the dot's tooltip. |
 | `unit` | string | `'minutes'` | Unit of numeric values: `seconds`, `minutes`, `hours` or `days`. |
-| `levels` | list | `[[5, '4caf50'], [15, 'ff9800']]` | `[age, color]` pairs, in `unit`. The first level the age is at or below gives the color. |
-| `over` | string | `'f44336'` | Color when the age is above every level. |
-| `missing` | string | `'9e9e9e'` | Color when the device has no value, or one that can't be read. `''`: no dot. |
+| `levels` | list | `[[5, 'green'], [15, 'orange']]` | `[age, color]` pairs, in `unit`. The first level the age is at or below gives the color. |
+| `over` | string | `'red'` | Color when the age is above every level. |
+| `missing` | string | `'gray'` | Color when the device has no value, or one that can't be read. `''`: no dot. |
+
+A color is `green`, `orange`, `red` or `gray`, which follow NetBox's theme,
+or a fixed hex color such as `'2e7d32'`.
 
 The value can be:
 

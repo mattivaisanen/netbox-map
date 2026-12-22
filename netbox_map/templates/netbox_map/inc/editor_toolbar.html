@@ -4,7 +4,7 @@
   <div class="nbm-toolbar">
     {% if map_data.can.add_marker %}
       <button type="button" class="btn btn-sm btn-outline-primary" data-nbm-add-marker>
-        <i class="mdi mdi-map-marker-plus" aria-hidden="true"></i> {% trans "Add marker" %}
+        <i class="mdi mdi-map-marker-plus" aria-hidden="true"></i> {% trans "Add Marker" %}
       </button>
     {% endif %}
     {% if map_data.can.add_shape %}
@@ -32,7 +32,7 @@
       {% endif %}
       {% if map_data.search.cable %}
         <button type="button" class="btn btn-sm btn-outline-primary" data-nbm-suggest-cables title="{% trans 'List cables and wireless links NetBox already has between racks and devices on this map, to add as lines' %}">
-          <i class="mdi mdi-lightbulb-on-outline" aria-hidden="true"></i> {% trans "Suggest cables" %}
+          <i class="mdi mdi-lightbulb-on-outline" aria-hidden="true"></i> {% trans "Suggest Cables" %}
         </button>
       {% endif %}
       <button type="button" class="btn btn-sm btn-outline-secondary d-none" data-nbm-undo title="{% trans 'Remove the last point (Backspace)' %}">
@@ -44,16 +44,16 @@
     {% endif %}
     {% if map_data.can.add_overlay %}
       <a href="{% url 'plugins:netbox_map:mapoverlay_add' %}?map={{ object.pk }}&return_url={{ object.get_absolute_url }}%3Fedit%3D1" class="btn btn-sm btn-outline-primary">
-        <i class="mdi mdi-image-plus" aria-hidden="true"></i> {% trans "Add image" %}
+        <i class="mdi mdi-image-plus" aria-hidden="true"></i> {% trans "Add Image" %}
       </a>
     {% endif %}
     {% if map_data.can.change_map %}
       <button type="button" class="btn btn-sm btn-outline-secondary" data-nbm-set-view title="{% trans 'Open the map at what is on screen now' %}">
-        <i class="mdi mdi-crosshairs-gps" aria-hidden="true"></i> {% trans "Set start view" %}
+        <i class="mdi mdi-crosshairs-gps" aria-hidden="true"></i> {% trans "Set Start View" %}
       </button>
       {% if map_data.default_view %}
         <button type="button" class="btn btn-sm btn-outline-secondary" data-nbm-clear-view title="{% trans 'Open the map fitted to everything on it' %}">
-          <i class="mdi mdi-crosshairs-off" aria-hidden="true"></i> {% trans "Clear start view" %}
+          <i class="mdi mdi-crosshairs-off" aria-hidden="true"></i> {% trans "Clear Start View" %}
         </button>
       {% endif %}
       <span class="input-group input-group-sm nbm-rotation" title="{% trans 'Degrees the map is turned clockwise' %}">
@@ -74,7 +74,7 @@
           <input type="range" class="form-range d-inline-block align-middle ms-1" min="0" max="100" value="{{ overlay.opacity }}"
                  data-nbm-opacity="{{ overlay.id }}" title="{% trans 'Opacity' %}" aria-label="{% trans 'Opacity' %}">
           {% if not overlay.bounds and not map_data.image_only %}
-            <button type="button" class="btn btn-sm btn-primary ms-1" data-nbm-place-overlay="{{ overlay.id }}">{% trans "Place in view" %}</button>
+            <button type="button" class="btn btn-sm btn-primary ms-1" data-nbm-place-overlay="{{ overlay.id }}">{% trans "Place in View" %}</button>
           {% endif %}
         </span>
       {% endfor %}

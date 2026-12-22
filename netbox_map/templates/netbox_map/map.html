@@ -10,7 +10,7 @@
   <div class="col col-md-12">
     <div class="card">
       <h2 class="card-header">
-        {% if editing %}{% trans "Editing map" %}{% else %}{% trans "Map" %}{% endif %}
+        {% if editing %}{% trans "Editing Map" %}{% else %}{% trans "Map" %}{% endif %}
         <div class="card-actions">
           {% if object.parent %}
             <a href="{{ object.parent.get_absolute_url }}" class="btn btn-ghost-secondary btn-sm">
@@ -33,7 +33,7 @@
               </form>
             {% else %}
               <a href="?edit=start" class="btn btn-ghost-primary btn-sm">
-                <i class="mdi mdi-pencil" aria-hidden="true"></i> {% trans "Edit map" %}
+                <i class="mdi mdi-pencil" aria-hidden="true"></i> {% trans "Edit Map" %}
               </a>
             {% endif %}
           {% endif %}

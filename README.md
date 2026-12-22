@@ -22,7 +22,7 @@ and click through to them.
 - **Details on hover:** rest the mouse on an object to see its details.
 - **Device health:** an optional colored dot showing how old a value on the
   device is, such as when it last answered.
-- **Show on map:** a button on every object that is on a map, and the map
+- **Show on Map:** a button on every object that is on a map, and the map
   itself on the region, site group, site, location or rack it belongs to.
 - **Export:** save a map as PNG, SVG or PDF.
 
