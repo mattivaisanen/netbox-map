@@ -4,7 +4,7 @@ from pathlib import Path
 
 from django.contrib.contenttypes.models import ContentType
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -16,7 +16,7 @@ from wireless.models import WirelessLink
 from ..models import Map, MapMarker, MapOverlay, MapShape
 from ..strings import TEXTS
 from ..tables import MapOverlayTable
-from .utils import grant, make_device, make_map, make_site, make_user
+from .utils import PNG_1PX, grant, make_device, make_map, make_site, make_user
 
 
 class PageTests(TestCase):
@@ -37,6 +37,22 @@ class PageTests(TestCase):
                 response = self.client.get(reverse(f'plugins:netbox_map:{name}', args=args))
                 self.assertEqual(response.status_code, 200)
         self.assertContains(self.client.get(map_.get_absolute_url()), 'Entrance')
+
+    def test_maps_have_their_own_address_and_the_old_one_works(self):
+        map_ = make_map()
+        plugin = reverse('plugins:netbox_map:mapmarker_list').removesuffix('markers/')
+        self.assertEqual(reverse('plugins:netbox_map:map_list'), f'{plugin}maps/')
+        self.assertEqual(map_.get_absolute_url(), f'{plugin}maps/{map_.pk}/')
+        for old in ('', 'add/', f'{map_.pk}/', f'{map_.pk}/edit/', f'{map_.pk}/?edit=1'):
+            with self.subTest(address=old):
+                self.assertEqual(self.client.get(plugin + old).status_code, 200)
+
+    def test_maps_list_counts_markers(self):
+        map_ = make_map()
+        MapMarker.objects.create(map=map_, label='Entrance')
+        MapMarker.objects.create(map=map_, label='Exit')
+        response = self.client.get(reverse('plugins:netbox_map:map_list'))
+        self.assertContains(response, f'?map_id={map_.pk}">2</a>')
 
     def test_add_map_from_form(self):
         response = self.client.post(reverse('plugins:netbox_map:map_add'), {'name': 'Hall', 'base_layer': 'image'})
@@ -59,6 +75,16 @@ class APITests(TestCase):
         }, format='json')
         self.assertEqual(response.status_code, 201, response.content)
         self.assertEqual(response.json()['object']['name'], device.name)
+
+    @override_settings(MEDIA_ROOT='/tmp/netbox-map-tests')
+    def test_upload_overlay(self):
+        map_ = make_map()
+        response = self.client.post('/api/plugins/map/overlays/', {
+            'map': map_.pk, 'name': 'Plan', 'image': SimpleUploadedFile('plan.png', PNG_1PX),
+        }, format='multipart')
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(response.json()['map']['id'], map_.pk)
+        self.assertIn(f"/overlays/{response.json()['id']}/image/", response.json()['image_url'])
 
     def test_marker_object_type_limited(self):
         map_ = make_map()
@@ -162,7 +188,7 @@ class APITests(TestCase):
         port = {}
         for panel in panels:
             for n in range(1, 5):
-                port[panel.name, n] = FrontPort.objects.create(device=panel, name=str(n), type='8p8c')
+                port[panel.name, n] = RearPort.objects.create(device=panel, name=str(n), type='8p8c', positions=1)
         bundle = CableBundle.objects.create(name='Trunk R1-R2')
         cables = []
         for n in (1, 2, 3):
@@ -215,11 +241,98 @@ class APITests(TestCase):
         found = self.client.get(url).json()['results']
         self.assertEqual((found[0]['a'], found[0]['b']), (markers[0].pk, device_marker.pk))
 
+        # A hidden cable is not suggested again; shown again, it is.
+        loose = Cable.objects.get(label='')
+        hide = reverse('plugins-api:netbox_map-api:map-hide-cable-suggestions', args=[map_.pk])
+        route = {'type': 'dcim.cable', 'id': loose.pk}
+        self.assertEqual(self.client.post(hide, {'routes': [route], 'hidden': True}, format='json').status_code, 200)
+        # It was the pair's last suggestion, so the pair is gone from the list.
+        self.assertEqual(self.client.get(url).json()['results'], [])
+        self.assertEqual(self.client.get(url).json()['hidden'], 1)
+        self.assertEqual([r['id'] for r in self.client.get(url, {'hidden': 'true'}).json()['results']], [loose.pk])
+        self.client.post(hide, {'routes': [route], 'hidden': False}, format='json')
+        self.assertEqual(self.client.get(url).json()['results'][0]['cables'], 1)
+
+        # Patch cords (an end on a front port) are left out unless the
+        # setting asks for them.
+        fronts = [FrontPort.objects.create(device=panel, name='f1', type='8p8c') for panel in panels]
+        Cable(a_terminations=[fronts[0]], b_terminations=[fronts[1]]).save()
+        self.assertEqual(self.client.get(url).json()['results'][0]['cables'], 1)
+        with override_settings(PLUGINS_CONFIG={'netbox_map': {'suggest_front_ports': True}}):
+            self.assertEqual(self.client.get(url).json()['results'][0]['cables'], 2)
+
         # Users who may not see the racks get no suggestions.
         viewer = make_user('viewer')
         grant(viewer, ['view'], Map)
         self.client.force_authenticate(viewer)
         self.assertEqual(self.client.get(url).json()['results'], [])
+
+
+class HiddenObjectTests(TestCase):
+    """Names of objects a user may not view stay out of pages and API answers."""
+
+    def setUp(self):
+        self.user = make_user('limited')
+        for model in (Map, MapMarker, MapShape):
+            grant(self.user, ['view', 'add', 'change'], model)
+        self.client = APIClient()
+        self.client.force_login(self.user)
+        self.map = make_map()
+        self.device = make_device('hidden-device')
+        self.marker = MapMarker.objects.create(map=self.map, object=self.device, x=1, y=2)
+        self.api = f'/api/plugins/map/markers/{self.marker.pk}/'
+
+    def test_names_are_left_out(self):
+        answer = self.client.get(self.api).json()
+        self.assertEqual((answer['object_id'], answer['object']), (self.device.pk, None))
+        markers = reverse('plugins:netbox_map:mapmarker_list')
+        edit = reverse('plugins:netbox_map:mapmarker_edit', args=[self.marker.pk])
+        for url in (self.api, markers, f'{markers}?export=table', self.map.get_absolute_url(), edit):
+            with self.subTest(url=url):
+                self.assertNotContains(self.client.get(url), 'hidden-device')
+        # Someone who may view the device sees its name in the same places.
+        grant(self.user, ['view'], Device)
+        self.client.force_login(type(self.user).objects.get(pk=self.user.pk))
+        for url in (self.api, markers, self.map.get_absolute_url(), edit):
+            with self.subTest(url=url):
+                self.assertContains(self.client.get(url), 'hidden-device')
+
+    def test_new_markers_need_view_permission(self):
+        other = make_device('hidden-too')
+        body = {'map': self.map.pk, 'object_type': 'dcim.device', 'object_id': other.pk}
+        response = self.client.post('/api/plugins/map/markers/', body, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.json(), {'object_id': [f'Related object not found using the provided value: {other.pk}.']},
+        )
+
+    def test_edits_keep_the_hidden_object(self):
+        response = self.client.patch(self.api, {'x': 9}, format='json')
+        self.assertEqual(response.status_code, 200, response.content)
+        response = self.client.post(
+            reverse('plugins:netbox_map:mapmarker_edit', args=[self.marker.pk]),
+            {'map': self.map.pk, 'x': 5, 'y': 6}, follow=True,
+        )
+        self.assertNotContains(response, 'hidden-device')
+        self.marker.refresh_from_db()
+        self.assertEqual((self.marker.x, self.marker.object), (5, self.device))
+
+    def test_hidden_maps_are_left_out(self):
+        secret = make_map('Secret plan')
+        shown = make_map('Shown plan', parent=secret)
+        MapShape.objects.create(map=shown, kind='area', points=[[0, 0], [1, 0], [1, 1]], link=secret)
+        user = make_user('one-map')
+        grant(user, ['view'], MapShape)
+        permission = grant(user, ['view'], Map)
+        permission.constraints = {'name': 'Shown plan'}
+        permission.save()
+        self.client.force_login(user)
+        for url in (shown.get_absolute_url(), reverse('plugins:netbox_map:map_list')):
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertContains(response, 'Shown plan')
+                self.assertNotContains(response, 'Secret plan')
+
 
 class ScriptTextTests(TestCase):
     def test_every_script_text_can_be_translated(self):
@@ -230,6 +343,41 @@ class ScriptTextTests(TestCase):
             for text in re.findall(r"\bt\((?:[^'()]*\? )?'((?:[^'\\]|\\.)*)'", script):
                 with self.subTest(script=name, text=text):
                     self.assertIn(text, TEXTS)
+
+
+class ColorTests(SimpleTestCase):
+    """Colors come from NetBox's theme, apart from the few named here."""
+    ALLOWED = {
+        'map.js': {'#2196f3'},  # DEFAULT_COLOR, saved with each new shape
+        'models.py': {'2196f3'},  # the same color, as the field's default
+        'export.js': {'#000', '#fff'},  # paper and ink of exported pictures
+        # Not colors on a page: examples in texts, and a cable's number.
+        '__init__.py': {'4caf50'},
+        'settings.py': {'4caf50'},
+        'health.py': {'4caf50'},
+        'cable_search.py': {'#123'},
+    }
+    # '#rgb' to '#rrggbbaa', rgb() and hsl(), and NetBox's quoted 'rrggbb'.
+    COLOR = re.compile(r"""#[0-9a-fA-F]{3,8}\b|\b(?:rgb|hsl)a?\(|(?<=['"])[0-9a-fA-F]{6}(?=['"])""")
+
+    def test_no_fixed_colors(self):
+        plugin = Path(__file__).resolve().parent.parent
+        files = [plugin / 'assets' / name for name in ('map.css', 'map.js', 'export.js')]
+        files += plugin.glob('templates/**/*.html')
+        files += [path for path in plugin.rglob('*.py') if not {'tests', 'migrations'} & set(path.parts)]
+        for path in files:
+            with self.subTest(file=path.relative_to(plugin)):
+                found = set(self.COLOR.findall(path.read_text()))
+                self.assertEqual(found - self.ALLOWED.get(path.name, set()), set())
+
+
+class ScriptEscapingTests(SimpleTestCase):
+    def test_text_is_escaped_for_tags_and_attributes(self):
+        assets = Path(__file__).resolve().parent.parent / 'assets'
+        for name, function in (('map.js', 'escapeHtml'), ('export.js', 'escapeXml')):
+            with self.subTest(script=name):
+                body = (assets / name).read_text().split(f'function {function}(text) {{', 1)[1].split('\n  }\n', 1)[0]
+                self.assertIn("""/[&<>"']/g""", body)
 
 
 class OverlayImageTests(TestCase):
@@ -281,7 +429,7 @@ class MapViewTests(TestCase):
         map_ = make_map()
         marker = MapMarker.objects.create(map=map_, object=device.rack, x=1, y=2)
         response = self.client.get(device.get_absolute_url())
-        self.assertContains(response, 'Show on map')
+        self.assertContains(response, 'Show on Map')
         self.assertContains(response, f'{map_.get_absolute_url()}?marker={marker.pk}')
 
     def test_assigned_map_shows_on_site_page(self):
@@ -485,13 +633,16 @@ class MapViewTests(TestCase):
                 return self.client.get(url).json()['health']
 
         # Minutes since the device was last seen, against the default levels (5, 15).
-        self.assertEqual(dot(2), {'color': '#4caf50', 'title': 'Last seen: 2 min ago'})
-        self.assertEqual(dot('10')['color'], '#ff9800')
-        self.assertEqual(dot(60)['color'], '#f44336')
+        self.assertEqual(dot(2), {'color': 'var(--tblr-green)', 'title': 'Last seen: 2 min ago'})
+        self.assertEqual(dot('10')['color'], 'var(--tblr-orange)')
+        self.assertEqual(dot(60)['color'], 'var(--tblr-red)')
         # A time is turned into its age; own levels and unit.
         recent = (timezone.now() - timedelta(seconds=30)).isoformat()
         self.assertEqual(dot(recent, levels=[[1, '00ff00']], unit='hours')['color'], '#00ff00')
-        # No value: grey, or no dot at all.
+        # Without colors in the setting: NetBox's theme colors.
+        self.assertEqual(dot(recent)['color'], 'var(--tblr-green)')
+        # No value: gray, or no dot at all.
+        self.assertEqual(dot(None)['color'], 'var(--tblr-gray-500)')
         self.assertEqual(dot(None)['title'], 'Last seen: no value')
         self.assertIsNone(dot(None, missing=''))
 
@@ -543,6 +694,20 @@ class DiscardTests(TestCase):
         self.assertFalse(MapMarker.objects.filter(label='Added').exists())
         self.assertEqual(self.map.rotation, 0)
         self.assertNotIn(f'netbox_map:edit:{self.map.pk}', self.client.session)
+
+    def test_discard_skips_what_clashes_with_others(self):
+        device = make_device()
+        marker = MapMarker.objects.create(map=self.map, object=device, x=0, y=0)
+        self.start_editing()
+        self.make_changes()
+        self.client.delete(f'/api/plugins/map/markers/{marker.pk}/')
+        # Meanwhile someone else puts the same device on the map.
+        theirs = MapMarker.objects.create(map=self.map, object=device, x=7, y=7)
+        self.end_editing(discard=True)
+        self.assertEqual(MapMarker.objects.get(object_id=device.pk, map=self.map), theirs)
+        # The rest is still put back.
+        self.marker.refresh_from_db()
+        self.assertEqual(self.marker.x, 0)
 
     def test_done_keeps_changes(self):
         self.start_editing()

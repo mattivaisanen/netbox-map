@@ -1,10 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-22)
 
 New:
 
-- **Suggest cables** also lists the wireless links between racks and
+- **Suggest Cables** also lists the wireless links between racks and
   devices on the map that have no line yet, after the cables of each pair.
 - More than four cables running together along the same way are drawn as
   one pipe (a trunk), in their color when they all share one, else light
@@ -12,9 +12,34 @@ New:
   cables turning off at a junction don't cross; cables leaving together
   stay in a smaller pipe until they part. Resting the mouse on a trunk
   lists every cable in it.
+- **Suggest Cables** can hide a suggestion, or all suggestions between two
+  markers, so they are not listed again on that map. Hidden ones can be
+  shown again from the bottom of the list.
+- Cables on front ports (patch cords) are no longer suggested. The new
+  `suggest_front_ports` setting brings them back.
+- REST API: overlays have an `image_url`, the address that checks the user's
+  permission, and uploads take the map as `map=<id>`.
+- `python manage.py check` warns about wrong settings.
+
+Changed:
+
+- Names of objects and maps a user may not view are left out of lists,
+  exports, map pages and the REST API (`object` and `scope` are then empty).
+  Adding a marker or route needs permission to view its object.
+- New overlay files get names that can't be guessed.
+- Maps have their own address, `/plugins/map/maps/`. The old addresses keep
+  working.
+- Colors follow NetBox's theme, also on the map's zoom buttons and copyright
+  line, and by default on device health dots. Colors picked for shapes or
+  written in the settings stay as they are.
+- Deleting a shape and **Discard** ask in a NetBox dialog instead of the
+  browser's own.
+- Buttons are named and styled like NetBox's own.
+- Python 3.12 or later is required, as NetBox 4.7 does.
 
 Fixed:
 
+- Security: text shown on a map is now fully escaped. Updating is recommended.
 - A cable with a point in the middle of a straight run no longer jogs
   sideways there when another cable leaves the bundle.
 - Junctions are about as wide as the cables running through them, instead
@@ -27,6 +52,15 @@ Fixed:
 - Scrolling an object's page past its map card scrolls the page, instead
   of zooming the map until its background was gone. Hold Ctrl (Cmd on a
   Mac) while scrolling to zoom the card's map.
+- The menu no longer marks **Maps** together with markers, overlays or shapes.
+- **Discard** puts back what it can when another user changed the same map,
+  instead of failing.
+- An overlay whose image file is missing can be edited.
+- Images with an unusable size or too many pixels are refused or read at a
+  default size, instead of giving a server error.
+- More kinds of unsafe SVG content are refused.
+- The Markers column in the maps list shows the number of markers.
+- MapLibre GL JS is updated to 5.24.2, with its security fixes.
 
 ## 0.1.0 (2026-12-01)
 

@@ -16,17 +16,20 @@ is dropped on Done or Discard.
 """
 from django.contrib.contenttypes.models import ContentType
 from django.core import serializers
-from django.db import transaction
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 from core.models import ObjectChange
+from netbox.context import events_queue
+from utilities.exceptions import PermissionsViolation
 
 from .models import Map, MapMarker, MapOverlay, MapShape
 
 # The map's own fields that the editor changes; its name, parent and other
 # fields are edited in NetBox's form and are left alone.
-MAP_FIELDS = ('default_x', 'default_y', 'default_zoom', 'rotation', 'layer_offsets')
+MAP_FIELDS = ('default_x', 'default_y', 'default_zoom', 'rotation', 'layer_offsets', 'hidden_suggestions')
 
 # Put back in this order: a marker that moves back drags the lines attached
 # to it along, and the lines' own copies then win.
@@ -98,12 +101,33 @@ def _restore_overlay_file(saved, current):
     return False
 
 
+def _put_back(part, user, action):
+    """
+    Saves one part again, on its own: False when it can't be, and the rest
+    goes on. It can clash with what others did meanwhile (the same object
+    placed again, the same overlay name), and `user` needs permission for
+    `action` on the part as it is after saving.
+    """
+    events = dict(events_queue.get())
+    try:
+        with transaction.atomic():
+            part.validate_constraints()
+            part.save()
+            if not type(part).objects.restrict(user, action).filter(pk=part.pk).exists():
+                raise PermissionsViolation()
+    except (ValidationError, IntegrityError, PermissionsViolation):
+        # Nothing was saved, so no webhooks or event rules for it either.
+        events_queue.set(events)
+        return False
+    return True
+
+
 @transaction.atomic
 def discard(request, map_):
     """
     Puts the map back as it was when edit mode was entered. Returns the
-    number of parts that couldn't be put back (no permission, or an
-    overlay whose image file is already gone).
+    number of parts that couldn't be put back (no permission, a clash with
+    someone else's change, or an overlay whose image file is already gone).
     """
     copy = request.session.pop(_key(map_), None)
     if not copy:
@@ -154,10 +178,8 @@ def discard(request, map_):
                 continue
             if current is None:
                 # Deleted while editing: added again with its old ID.
-                if not user.has_perm(f'netbox_map.add_{opts.model_name}'):
+                if not user.has_perm(f'netbox_map.add_{opts.model_name}') or not _put_back(saved, user, 'add'):
                     skipped += 1
-                    continue
-                saved.save()
                 continue
             if not user.has_perm(f'netbox_map.change_{opts.model_name}', current):
                 skipped += 1
@@ -168,5 +190,6 @@ def discard(request, map_):
             for field in opts.concrete_fields:
                 if not field.primary_key and field.name != 'created':
                     setattr(current, field.attname, getattr(saved, field.attname))
-            current.save()
+            if not _put_back(current, user, 'change'):
+                skipped += 1
     return skipped

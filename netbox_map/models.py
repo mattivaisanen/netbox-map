@@ -17,8 +17,8 @@ to by type and ID (a generic relation), so removing the plugin leaves NetBox
 as it was; see signals.py for what happens when such an object is deleted.
 """
 import os
+import secrets
 
-from django.contrib.contenttypes.fields import GenericForeignKey
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
@@ -31,6 +31,7 @@ from utilities.fields import ColorField
 
 from . import images
 from .choices import BaseLayerChoices, ShapeKindChoices, ShapeLevelChoices
+from .visibility import VisibleGenericForeignKey
 
 # Models a map can be assigned to. Its page then shows the map.
 MAP_SCOPE_TYPES = LOCATION_SCOPE_TYPES  # region, site group, site, location
@@ -44,6 +45,9 @@ ROUTE_TYPES = (
 # The map's own parts can't be markers.
 MAP_PARTS = ('mapmarker', 'mapoverlay', 'mapshape')
 
+# What Suggest cables offers, and so what a map can hide from it.
+SUGGESTION_TYPES = ('dcim.cable', 'dcim.cablebundle', 'wireless.wirelesslink')
+
 ROUTE_MODELS = (('dcim', 'cable'), ('dcim', 'cablebundle'), ('circuits', 'circuit'), ('wireless', 'wirelesslink'))
 
 
@@ -55,8 +59,12 @@ def number_pair(value):
 
 
 def overlay_upload_to(instance, filename):
-    """Overlay images go to MEDIA_ROOT/netbox-map/, under the map's ID."""
-    return f'netbox-map/{instance.map_id}/{os.path.basename(filename)}'
+    """
+    Overlay images go to MEDIA_ROOT/netbox-map/, under the map's ID. The
+    name starts with a random part, so the address of the file in the media
+    folder can't be guessed.
+    """
+    return f'netbox-map/{instance.map_id}/{secrets.token_hex(16)}-{os.path.basename(filename)}'
 
 
 def marker_types():
@@ -87,7 +95,7 @@ class Map(NetBoxModel):
         limit_choices_to={'model__in': MAP_SCOPE_TYPES}, blank=True, null=True,
     )
     scope_id = models.PositiveBigIntegerField(blank=True, null=True)
-    scope = GenericForeignKey(ct_field='scope_type', fk_field='scope_id')
+    scope = VisibleGenericForeignKey(ct_field='scope_type', fk_field='scope_id')
     description = models.CharField(verbose_name=_('description'), max_length=200, blank=True)
     comments = models.TextField(verbose_name=_('comments'), blank=True)
     # Where the map opens. Empty: zoomed to fit everything on it.
@@ -102,6 +110,10 @@ class Map(NetBoxModel):
     # How far each background layer is moved to line up with the others,
     # by layer name: {"Satellite": [east, north]} in meters.
     layer_offsets = models.JSONField(verbose_name=_('layer offsets'), default=dict, blank=True)
+    # Cable suggestions the user hid, so the editor's Suggest cables never
+    # lists them again, by type: {"dcim.cable": [12, 13], "dcim.cablebundle":
+    # [4], "wireless.wirelesslink": [7]}. See cable_suggestions.py.
+    hidden_suggestions = models.JSONField(verbose_name=_('hidden suggestions'), default=dict, blank=True)
 
     clone_fields = ('parent', 'base_layer', 'scope_type', 'scope_id', 'rotation')
 
@@ -140,6 +152,16 @@ class Map(NetBoxModel):
         )):
             raise ValidationError({'layer_offsets': _(
                 'Layer offsets look like {"Satellite": [1.5, -0.5]}: meters east and north, at most 1000.'
+            )})
+        hidden = self.hidden_suggestions
+        if hidden and not (isinstance(hidden, dict) and all(
+            name in SUGGESTION_TYPES and isinstance(ids, list)
+            and all(isinstance(pk, int) and not isinstance(pk, bool) for pk in ids)
+            for name, ids in hidden.items()
+        )):
+            raise ValidationError({'hidden_suggestions': _(
+                'Hidden suggestions look like {"dcim.cable": [12, 13]}: object IDs by type '
+                '(dcim.cable, dcim.cablebundle or wireless.wirelesslink).'
             )})
 
     @property
@@ -217,8 +239,12 @@ class MapOverlay(ChangeLoggedModel):
 
     def save(self, *args, **kwargs):
         # Remember the pixel size whenever a new file comes in.
-        if self.image and (not getattr(self.image, '_committed', True) or not self.image_width):
-            self.image_width, self.image_height = images.image_size(self.image.file)
+        if self.image and (images.is_new(self.image) or not self.image_width):
+            try:
+                self.image_width, self.image_height = images.image_size(self.image)
+            except FileNotFoundError:
+                # The stored file is gone: the overlay's other fields can still be saved.
+                pass
         super().save(*args, **kwargs)
 
 
@@ -234,7 +260,7 @@ class MapMarker(ChangeLoggedModel):
         to='contenttypes.ContentType', on_delete=models.CASCADE, related_name='+', blank=True, null=True,
     )
     object_id = models.PositiveBigIntegerField(blank=True, null=True)
-    object = GenericForeignKey(ct_field='object_type', fk_field='object_id')
+    object = VisibleGenericForeignKey(ct_field='object_type', fk_field='object_id')
     label = models.CharField(
         verbose_name=_('label'), max_length=100, blank=True,
         help_text=_("Shown instead of the object's name. Required for a marker with no object."),
@@ -334,7 +360,7 @@ class MapShape(ChangeLoggedModel):
         limit_choices_to=ROUTE_TYPES, blank=True, null=True,
     )
     object_id = models.PositiveBigIntegerField(blank=True, null=True)
-    object = GenericForeignKey(ct_field='object_type', fk_field='object_id')
+    object = VisibleGenericForeignKey(ct_field='object_type', fk_field='object_id')
     level = models.SmallIntegerField(
         verbose_name=_('level'), choices=ShapeLevelChoices, default=ShapeLevelChoices.GROUND,
         help_text=_('A line is drawn dashed where it runs under an area or circle on a higher level.'),

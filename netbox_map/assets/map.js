@@ -36,10 +36,11 @@
   function toLatLng(x, y) { return L.latLng(y, x); }
   function fromLatLng(latlng) { return { x: latlng.lng, y: latlng.lat }; }
 
+  // Text made safe to put in HTML, both between tags and inside quoted attributes.
   function escapeHtml(text) {
-    var div = document.createElement('div');
-    div.textContent = text == null ? '' : String(text);
-    return div.innerHTML;
+    return String(text == null ? '' : text).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
   }
 
   // Set by render() from the page's data; NetBox's CSRF cookie can't be read from JavaScript.
@@ -82,7 +83,7 @@
     if (marker.map_link) { classes += ' nbm-pin-link'; }
     if (marker.square) { classes += ' nbm-pin-square'; }
     if (highlighted) { classes += ' nbm-pin-highlight'; }
-    var style = color ? ' style="background-color:' + color + ';color:#fff"' : '';
+    var style = color ? ' style="background-color:' + color + ';color:var(--tblr-white)"' : '';
     // Device health (setting device_health): a small dot on the pin's corner,
     // beside the pin rather than in it, so turned pins don't turn it.
     var dot = marker.health
@@ -875,6 +876,44 @@
     });
   }
 
+  // Asks `question` in a NetBox-style dialog, and calls `run` when the user
+  // agrees. `label` is the dialog's title and names the button that agrees.
+  // NetBox keeps Bootstrap's scripts to itself, so the dialog is opened by
+  // clicking a hidden button with Bootstrap's data-bs-* attributes.
+  function askFirst(question, label, run) {
+    // A second click while the dialog is open or still closing.
+    if (document.getElementById('nbm-ask')) { return; }
+    var box = document.createElement('div');
+    box.className = 'modal fade';
+    box.id = 'nbm-ask';
+    box.tabIndex = -1;
+    box.setAttribute('aria-labelledby', 'nbm-ask-title');
+    box.innerHTML = '<div class="modal-dialog"><div class="modal-content">' +
+      '<div class="modal-header"><h5 class="modal-title" id="nbm-ask-title"></h5></div>' +
+      '<div class="modal-body"></div>' +
+      '<div class="modal-footer">' +
+      '<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal"></button>' +
+      '<button type="button" class="btn btn-danger" data-bs-dismiss="modal"></button>' +
+      '</div></div></div>';
+    box.querySelector('.modal-title').textContent = label;
+    box.querySelector('.modal-body').textContent = question;
+    box.querySelector('.btn-outline-secondary').textContent = t('Cancel');
+    var agree = box.querySelector('.btn-danger');
+    agree.textContent = label;
+    agree.addEventListener('click', run);
+    box.addEventListener('hidden.bs.modal', function () { box.remove(); });
+    document.body.appendChild(box);
+
+    var opener = document.createElement('button');
+    opener.type = 'button';
+    opener.hidden = true;
+    opener.setAttribute('data-bs-toggle', 'modal');
+    opener.setAttribute('data-bs-target', '#nbm-ask');
+    document.body.appendChild(opener);
+    opener.click();
+    opener.remove();
+  }
+
   // The color a new shape gets. A shape still in it is drawn in the default
   // color for its kind when one is set, and a cable route in its cable's
   // color, until it is given a color of its own.
@@ -898,7 +937,7 @@
       var fallback = shape.wireless ? defaultColors.wireless : defaultColors.cable;
       if (shape.wireless) { style.dots = true; }
       if (hasOwnColor(shape)) { return style; }
-      style.color = shape.route_color || fallback || '#6c757d';
+      style.color = shape.route_color || fallback || 'var(--tblr-gray-500)';
       if (!shape.route_color && !fallback && shape.status) { style.className = 'nbm-route nbm-route-' + shape.status; }
     }
     return style;
@@ -1112,7 +1151,7 @@
       if (shared) { style.weight = Math.max(2, Math.round(style.weight * SHARED_WIDTH)); }
       return L.Util.extend(style, { offset: span.laned ? 0 : span.lane * LANE });
     }
-    return span.leader ? { color: '#5f6b7a', weight: 11, className: 'nbm-bundle', offset: 0 } : null;
+    return span.leader ? { color: 'var(--tblr-gray-600)', weight: 11, className: 'nbm-bundle', offset: 0 } : null;
   }
 
   //
@@ -1377,7 +1416,7 @@
     trunks.forEach(function (trunk) {
       trunk.latlngs = shiftedPoints(trunk.points, trunk.offsets).map(function (p) { return map.unproject(p, zoom); });
       L.polyline(trunk.latlngs, {
-        color: '#1d273b', weight: trunk.weight + 2, className: 'nbm-trunk', interactive: false, pane: 'nbmTrunks',
+        color: 'var(--tblr-dark)', weight: trunk.weight + 2, className: 'nbm-trunk', interactive: false, pane: 'nbmTrunks',
       }).addTo(state.trunks);
     });
     trunks.forEach(function (trunk) {
@@ -1387,9 +1426,9 @@
         var style = lineStyle(m.entry.data);
         return style.className || style.color;
       });
-      var common = colors.every(function (c) { return c === colors[0]; }) && colors[0].charAt(0) === '#';
+      var common = colors.every(function (c) { return c === colors[0]; }) && /^(#|var)/.test(colors[0]);
       var pipe = L.polyline(trunk.latlngs, {
-        color: common ? colors[0] : '#ced4da', weight: trunk.weight, pane: 'nbmTrunks',
+        color: common ? colors[0] : 'var(--tblr-gray-300)', weight: trunk.weight, pane: 'nbmTrunks',
         // In the editor the lines under it must stay in reach of the mouse.
         interactive: !state.edit,
       }).addTo(state.trunks);
@@ -1826,13 +1865,13 @@
       var style = spanStyle(member.entry, member.span);
       if (!style) { return; }
       new OffsetLine(member.span.shifted || spanPath(member.entry, member.span), {
-        offset: style.offset, weight: style.weight + 10, color: '#1d273b', opacity: 0.45,
+        offset: style.offset, weight: style.weight + 10, color: 'var(--tblr-dark)', opacity: 0.45,
         interactive: false, pane: 'nbmHalo',
       }).addTo(state.halo);
       // A dark edge around a white glow: seen on lines of any color, and
       // on light and dark backgrounds alike.
       new OffsetLine(member.span.shifted || spanPath(member.entry, member.span), {
-        offset: style.offset, weight: style.weight + 6, color: '#ffffff', opacity: 0.9,
+        offset: style.offset, weight: style.weight + 6, color: 'var(--tblr-white)', opacity: 0.9,
         interactive: false, pane: 'nbmHalo',
       }).addTo(state.halo);
     });
@@ -1999,7 +2038,7 @@
   function showGuides(group, guides) {
     guides.forEach(function (pair) {
       L.polyline(pair, {
-        color: '#ff9800', weight: 1.5, dashArray: '3 4', interactive: false, pane: 'nbmJunctions',
+        color: 'var(--tblr-orange)', weight: 1.5, dashArray: '3 4', interactive: false, pane: 'nbmJunctions',
       }).addTo(group);
     });
   }
@@ -2911,8 +2950,9 @@
       if (!link) { return; }
       link.addEventListener('click', function (click) {
         click.preventDefault();
-        if (!window.confirm(t('Delete this shape?'))) { return; }
-        api('DELETE', data.api.shapes + link.getAttribute('data-nbm-delete-shape') + '/').then(reload, failed);
+        askFirst(t('Delete this shape?'), t('Delete Shape'), function () {
+          api('DELETE', data.api.shapes + link.getAttribute('data-nbm-delete-shape') + '/').then(reload, failed);
+        });
       });
     });
 
@@ -2924,7 +2964,7 @@
         var sw = L.marker(b.getSouthWest(), { draggable: true, icon: handleIcon('corner') }).addTo(map);
         var ne = L.marker(b.getNorthEast(), { draggable: true, icon: handleIcon('corner') }).addTo(map);
         var middle = L.marker(b.getCenter(), { draggable: true, icon: handleIcon('move') }).addTo(map);
-        middle.bindTooltip(escapeHtml(overlay.data.name) + ': drag to move', { direction: 'top' });
+        middle.bindTooltip(t('{name}: drag to move', { name: escapeHtml(overlay.data.name) }), { direction: 'top' });
         var moveFrom = null;
 
         function redraw() {
@@ -2963,9 +3003,13 @@
     if (discard) {
       discard.addEventListener('click', function (click) {
         var changed = savedChanges || discard.hasAttribute('data-nbm-changed');
-        if (changed && !window.confirm(t('Throw away all changes made since you started editing?'))) {
-          click.preventDefault();
-        }
+        // nbmSure: the user agreed, and this is the click repeated below.
+        if (!changed || discard.nbmSure) { return; }
+        click.preventDefault();
+        askFirst(t('Throw away all changes made since you started editing?'), t('Discard Changes'), function () {
+          discard.nbmSure = true;
+          discard.click();
+        });
       });
     }
 
@@ -3234,7 +3278,7 @@
     // The shape so far, plus where the next click would go (dashed).
     function redrawPreview() {
       if (drawing.preview) { map.removeLayer(drawing.preview); }
-      var style = { color: '#2196f3', dashArray: '4 4', weight: 2, interactive: false, pane: 'nbmJunctions' };
+      var style = { color: 'var(--tblr-primary)', dashArray: '4 4', weight: 2, interactive: false, pane: 'nbmJunctions' };
       var points = drawing.points.slice();
       if (drawing.cursor) { points.push(drawing.cursor.latlng); }
       var preview = L.layerGroup();
@@ -3250,7 +3294,7 @@
       if (drawing.cursor) { showGuides(preview, drawing.cursor.guides || []); }
       // A ring where the next point snaps to a marker or an outline.
       if (drawing.cursor && drawing.cursor.anchor) {
-        L.circleMarker(drawing.cursor.latlng, { radius: 9, color: '#2196f3', weight: 3, fill: false, interactive: false, pane: 'nbmJunctions' }).addTo(preview);
+        L.circleMarker(drawing.cursor.latlng, { radius: 9, color: 'var(--tblr-primary)', weight: 3, fill: false, interactive: false, pane: 'nbmJunctions' }).addTo(preview);
       }
       drawing.preview = preview.addTo(map);
     }
@@ -3712,8 +3756,10 @@
   // API). Lists them by the two markers they connect; Add draws one line,
   // Add all every line of the pair. Cable lines run straight from marker to
   // marker, or along the path other lines between the same two markers
-  // already take; wireless links always straight. The page reloads when
-  // the list is closed after something was added.
+  // already take; wireless links always straight. Hide (or Hide all) keeps
+  // a suggestion off the list for good on this map; "Show hidden" lists
+  // them to show one again. The page reloads when the list is closed after
+  // something was added.
   function suggestCables(state) {
     var data = state.data;
     var map = state.map;
@@ -3763,7 +3809,30 @@
       button.innerHTML = '<i class="mdi mdi-check"></i> ' + escapeHtml(t('Added'));
     }
 
-    // One row per route: its name, where it runs, and an Add button.
+    // Hides routes on this map (or shows them again), saved at once.
+    function setHidden(routes, hidden) {
+      return api('POST', data.api.hide_suggestions, {
+        routes: routes.map(function (route) { return { type: route.type, id: route.id }; }),
+        hidden: hidden,
+      });
+    }
+
+    // A small icon button that hides `routes` and then removes `element`
+    // (a route's row, or a whole pair) from the list.
+    function hideButton(parent, routes, element, title) {
+      var hide = L.DomUtil.create('button', 'btn btn-sm btn-ghost-secondary px-1', parent);
+      hide.type = 'button';
+      hide.title = title;
+      hide.setAttribute('aria-label', title);
+      hide.innerHTML = '<i class="mdi mdi-eye-off-outline" aria-hidden="true"></i>';
+      hide.addEventListener('click', function () {
+        hide.disabled = true;
+        setHidden(routes, true).then(function () { element.remove(); }, function (error) { hide.disabled = false; failed(error); });
+      });
+      return hide;
+    }
+
+    // One row per route: its name, where it runs, and Add and Hide buttons.
     function routeRow(list, group, route) {
       var row = L.DomUtil.create('div', 'list-group-item d-flex align-items-start gap-2 py-1 px-2', list);
       var text = L.DomUtil.create('div', 'flex-grow-1', row);
@@ -3779,16 +3848,60 @@
         add.disabled = true;
         addRoute(group, route).then(function () { done(add); }, function (error) { add.disabled = false; failed(error); });
       });
+      hideButton(row, [route], row, t('Hide: never suggest this again on this map'));
       return add;
     }
 
-    function show(groups) {
+    // The hidden suggestions, each with a button to show it again.
+    function showHidden() {
+      body.innerHTML = '<div class="text-secondary small p-2">' + escapeHtml(t('Looking for cables…')) + '</div>';
+      api('GET', data.api.cable_suggestions + '?hidden=true').then(function (json) {
+        body.innerHTML = '';
+        L.DomUtil.create('div', 'small fw-bold px-2', body).textContent = t('Hidden suggestions');
+        var list = L.DomUtil.create('div', 'list-group list-group-flush nbm-results', body);
+        json.results.forEach(function (route) {
+          var row = L.DomUtil.create('div', 'list-group-item d-flex align-items-start gap-2 py-1 px-2', list);
+          var text = L.DomUtil.create('div', 'flex-grow-1', row);
+          var name = L.DomUtil.create('a', '', text);
+          name.href = route.url;
+          name.target = '_blank';
+          name.textContent = route.display;
+          L.DomUtil.create('div', 'small text-secondary', text).textContent = route.detail;
+          var unhide = L.DomUtil.create('button', 'btn btn-sm btn-outline-secondary', row);
+          unhide.type = 'button';
+          unhide.textContent = t('Show again');
+          unhide.addEventListener('click', function () {
+            unhide.disabled = true;
+            setHidden([route], false).then(function () { row.remove(); }, function (error) { unhide.disabled = false; failed(error); });
+          });
+        });
+        if (!json.results.length) {
+          L.DomUtil.create('div', 'text-secondary small p-2', body).textContent = t('Nothing is hidden.');
+        }
+        var back = L.DomUtil.create('button', 'btn btn-sm btn-link px-2', body);
+        back.type = 'button';
+        back.textContent = t('Back');
+        back.addEventListener('click', load);
+      }, function (error) { close(); failed(error); });
+    }
+
+    // "Show hidden (n)" under the list, when anything is hidden.
+    function hiddenLink(count) {
+      if (!count) { return; }
+      var link = L.DomUtil.create('button', 'btn btn-sm btn-link px-2', body);
+      link.type = 'button';
+      link.textContent = plural(count, 'Show {count} hidden suggestion', 'Show {count} hidden suggestions');
+      link.addEventListener('click', showHidden);
+    }
+
+    function show(groups, hiddenCount) {
       // Only pairs whose two markers are drawn here (the user may see them).
       groups = groups.filter(function (g) { return state.markers[g.a] && state.markers[g.b]; });
       body.innerHTML = '';
       if (!groups.length) {
         body.innerHTML = '<div class="text-secondary small p-2">' +
           escapeHtml(t('Nothing to suggest: every cable and wireless link between racks and devices on this map has a line.')) + '</div>';
+        hiddenLink(hiddenCount);
         return;
       }
       groups.forEach(function (group) {
@@ -3808,6 +3921,7 @@
         var list = L.DomUtil.create('div', 'list-group list-group-flush nbm-results', section);
         var buttons = group.routes.map(function (route) { return routeRow(list, group, route); });
         if (group.routes.length < 2) { return; }
+        hideButton(title, group.routes, section, t('Hide all: never suggest these again on this map'));
         // Add all: one after the other, so the lines share one path.
         var all = L.DomUtil.create('button', 'btn btn-sm btn-primary', title);
         all.type = 'button';
@@ -3823,9 +3937,14 @@
           chain.then(function () { done(all); }, function (error) { all.disabled = false; failed(error); });
         });
       });
+      hiddenLink(hiddenCount);
     }
 
-    api('GET', data.api.cable_suggestions).then(function (json) { show(json.results); }, function (error) { close(); failed(error); });
+    function load() {
+      body.innerHTML = '<div class="text-secondary small p-2">' + escapeHtml(t('Looking for cables…')) + '</div>';
+      api('GET', data.api.cable_suggestions).then(function (json) { show(json.results, json.hidden); }, function (error) { close(); failed(error); });
+    }
+    load();
   }
 
   var MENU_KINDS = [

@@ -9,7 +9,7 @@ How the plugin is put together, and why.
   table, filter set and REST API base classes. No monkey-patching.
 - **No dependency on other plugins** and no Python packages beyond what
   NetBox installs. Images are read with Pillow, which NetBox already has.
-  Leaflet 1.9.4 and MapLibre GL JS 5.24.0 are bundled in `assets/`;
+  Leaflet 1.9.4 and MapLibre GL JS 5.24.2 are bundled in `assets/`;
   nothing is loaded from a CDN. `assets/VENDORED.md` records their
   versions and sources.
 - **NetBox's own tables are never changed.** Everything lives in the
@@ -22,17 +22,19 @@ How the plugin is put together, and why.
 | Module | Responsibility |
 |---|---|
 | `models.py` | `Map` (a NetBoxModel) and its change-logged parts `MapOverlay`, `MapMarker` and `MapShape`, with their validation. |
+| `visibility.py` | Leaves objects and maps the user may not view out of pages, lists, exports and API answers. |
+| `settings.py` | Reads the settings and warns about wrong values. |
 | `images.py` | Overlay file checks: allowed types, unsafe SVG content, and reading the pixel size. |
 | `strings.py` | The text `map.js` and `export.js` show, translated by Django and passed to the page. |
 | `viewer.py` | Builds the JSON a map page hands to `map.js`: overlays, markers (with status color and icon), shapes, the user's rights and the API addresses. |
 | `cable_search.py` | The route picker's cable search: matches and describes cables by both ends. |
 | `wireless_search.py` | The same for wireless links: matches and describes them by both ends' devices and interfaces. |
-| `cable_suggestions.py` | **Suggest cables**: cables and wireless links NetBox has between the map's racks and devices with no line on the map yet. |
+| `cable_suggestions.py` | **Suggest Cables**: cables and wireless links NetBox has between the map's racks and devices with no line on the map yet. |
 | `cards.py` | The card shown when the mouse rests on a marker or cable route: which fields, and how each value is shown. |
 | `assets.py`, `assets/` | Leaflet, MapLibre GL, `map.js`, `export.js` and `map.css`, served by the plugin itself. |
 | `assets/map.js` | Draws a map and runs the editor. |
 | `assets/export.js` | Saves a map as PNG, SVG or PDF (the download button). |
-| `template_content.py` | **Show on map**, assigned maps on region/site/location pages, the rack's maps on rack pages. |
+| `template_content.py` | **Show on Map**, assigned maps on region/site/location pages, the rack's maps on rack pages. |
 | `templatetags/netbox_map.py` | `{% map_asset %}`: an asset's address with the plugin version; `{% map_strings %}`: the scripts' text. |
 | `edit_session.py` | **Discard** in the editor: a copy of the map kept in the user's session, put back on request. |
 | `signals.py` | Removes markers of deleted objects, clears the assignment of maps whose region/site/location was deleted, deletes overlay files. |
@@ -82,6 +84,41 @@ region, site group, site or location keeps existing with no assignment.
 constraint `(map, object_type, object_id)` allows an object once per map;
 text labels have no object and are not limited.
 
+## Names of hidden objects
+
+A user may see a map without seeing every object on it. NetBox's generic
+views and API views get `VisibleRelationsMixin` or
+`VisibleRelationsAPIMixin` (`visibility.py`), which load the generic
+relations (`MapMarker.object`, `MapShape.object`, `Map.scope`) and the links
+between maps with a `RestrictedPrefetch`. An object the user may not view
+then reads as `None`, in tables, exports, `display` and API answers alike, at
+no cost per row. The type and ID columns are untouched, so saving keeps the
+object. Two places need care:
+
+- NetBox's `clean()` loads the object again. The API reads the row afresh for
+  its answer; the forms empty it again after saving (`HiddenObjectMixin`).
+- A form would show a hidden object as empty and clear it on save, so
+  `HiddenObjectMixin` leaves the field out.
+
+New markers and routes are checked in the API serializers
+(`VisibleObjectMixin`) and by the forms' restricted choices.
+
+A view added for maps, markers or shapes needs the mixin, and no
+`select_related()` on those relations, which would load them unrestricted.
+
+## NetBox internals used
+
+No monkey-patching, but these are not documented for plugins. Check them on a
+new NetBox release:
+
+| Internal | Used in |
+|---|---|
+| `utilities.fields.RestrictedGenericForeignKey`, `utilities.querysets.RestrictedPrefetch` | `visibility.py` |
+| `utilities.forms.fields.GenericObjectChoiceField`, `utilities.forms.mixins.GenericObjectFormMixin` | `forms.py` |
+| `netbox.context.events_queue` | `edit_session.py`, so a part that can't be put back sends no events |
+| `dcim.constants.LOCATION_SCOPE_TYPES`, `dcim.forms.mixins.ScopedImportForm` | `models.py`, `forms.py` |
+| Cached fields `_device`, `_rack`, `_location`, `_site`, `_interface_a_device`, `_interface_b_device` | cable and wireless searches, suggestions |
+
 ## Overlay images
 
 Stored with a plain `FileField` under `MEDIA_ROOT/netbox-map/<map id>/`.
@@ -89,8 +126,9 @@ NetBox's `ImageField` uses Pillow to validate, and Pillow can't open SVG,
 so `images.validate_image()` checks raster files with Pillow and SVG files
 with `images.is_safe_svg()`. That parses the file first, so other encodings
 (UTF-16) and character references (`&#58;`) can't hide anything, then
-refuses scripts, event handlers, script links, embedded HTML and any
-DOCTYPE (entities could hide markup). No `defusedxml`: NetBox doesn't
+refuses scripts, event handlers, script links, embedded HTML, linked style
+sheets and any DOCTYPE (entities could hide markup). Only new uploads are
+checked, so an overlay whose file is gone can still be edited. No `defusedxml`: NetBox doesn't
 ship it, and refusing DOCTYPEs removes the entity attacks it guards
 against.
 
@@ -137,7 +175,7 @@ out). The page embeds it with `json_script` and calls
 - **Tiles** are requested with `referrerPolicy: 'strict-origin-when-cross-origin'`.
   Django's default `Referrer-Policy: same-origin` would send no referrer,
   and OpenStreetMap blocks tile requests without one.
-- `?marker=<id>` highlights one marker and zooms to it; **Show on map**
+- `?marker=<id>` highlights one marker and zooms to it; **Show on Map**
   links use it.
 - **Zoom:** world maps go to level 22. Each tile layer's `maxNativeZoom`
   is its `max_zoom`, so Leaflet enlarges the last real tiles beyond it.
@@ -229,7 +267,7 @@ from the map.
 Clicking an item zooms to it (`focus()`: on world maps a marker to
 `FOCUS_ZOOM`, a line no closer than `FOCUS_LINE_ZOOM`, with a
 `FOCUS_MARGIN` share of the map left around it) and selects it
-(`select()`). The selected marker gets the **Show on map** ring
+(`select()`). The selected marker gets the **Show on Map** ring
 (`nbm-pin-highlight`). A selected line gets a dark casing with moving
 white dashes (`drawSelection()`, `.nbm-select-*`) in the `nbmSelected` pane,
 just above the lines. A glow behind the line was tried first: it was hard
@@ -415,7 +453,7 @@ matched on the termination's cached `_device`/`_rack`/... fields) are
 `suggested`, then exact label or `#ID` matches, then cables at one of the
 `near` objects, then labels starting with a word, then the rest.
 
-**Suggest cables** works the other way round: without a drawn line, it
+**Suggest Cables** works the other way round: without a drawn line, it
 asks `api/plugins/map/maps/<id>/cable-suggestions/` (an `@action` on
 `MapViewSet`, so the map's own view permission applies) for every cable
 between two of the map's placed rack and device markers
@@ -434,6 +472,17 @@ lines between the pair already take. It reads only; nothing is saved until
 each end's cached `_interface_a_device`/`_interface_b_device` and its rack
 the same way, listed after the pair's cables (`wireless` counts them), and
 saved straight, without `adoptPaths()`.
+
+Hidden suggestions are kept on the map itself, in `Map.hidden_suggestions`
+(`{"dcim.cable": [ids], "dcim.cablebundle": [...], "wireless.wirelesslink":
+[...]}`), and left out like routed ones; a hidden bundle hides its cables.
+They are changed only through `maps/<id>/cable-suggestions/hide/`
+(`cable_suggestions.set_hidden()`), which needs change permission on the
+map and saves it with a change log entry. `?hidden=true` on the list lists
+the hidden ones instead, so the editor can show them again. Editing's
+Discard puts the field back too (it is in `edit_session.MAP_FIELDS`).
+Cables with a termination on a `FrontPort` (patch cords) are excluded with
+one subquery unless `suggest_front_ports` is on.
 
 The same naming is used wherever cables are listed. `viewer.route_name()`
 gives cable routes "label · ends" for the sidebar and popups, with all
@@ -540,7 +589,7 @@ CSRF cookie is HttpOnly, so the token comes in the page data.
   The marker is created with a `POST`, then drawn from
   `markers/<id>/data/` (`MarkerDataView`), which returns the same data as
   the page, so the new marker has its status color without a reload.
-- **Add marker** sends the user to the normal marker form with `map`, `x`
+- **Add Marker** sends the user to the normal marker form with `map`, `x`
   and `y` filled in (NetBox fills form fields from the query string), so
   picking any object type works the same as everywhere else in NetBox.
 
@@ -549,7 +598,7 @@ CSRF cookie is HttpOnly, so the token comes in the page data.
 The editor saves every change straight away, so Discard can't just drop
 unsaved work. Instead (`edit_session.py`):
 
-- **Edit map** links to `?edit=start`. `MapView.get()` serializes the map's
+- **Edit Map** links to `?edit=start`. `MapView.get()` serializes the map's
   markers, shapes and overlays (Django's JSON serializer) and the map's
   editor fields (start view, rotation, layer offsets) into the user's
   session, then redirects to `?edit=1`, so a reload keeps the copy. A page
@@ -564,8 +613,10 @@ unsaved work. Instead (`edit_session.py`):
   normal saves, so the change log records the discard and the usual
   signals run. Markers go back before shapes: a marker that moves back
   drags attached lines along, and the lines' own copies then win.
-- Each step checks the user's permission on that object; anything not
-  allowed is counted and reported as a warning.
+- Each step checks the user's permission on that object. Each part is saved
+  in its own savepoint (`_put_back()`), so one that clashes with someone
+  else's change (the same object placed again) doesn't stop the rest.
+  Anything skipped is counted and reported as a warning.
 - Overlay files are deleted with their overlay or when replaced
   (`signals.py`). An overlay whose old file is gone keeps its current
   image, or isn't brought back if it was deleted.
@@ -573,6 +624,30 @@ unsaved work. Instead (`edit_session.py`):
   marks the button `data-nbm-changed` when the change log shows changes
   from earlier pages of the same edit session. Either one makes Discard
   ask before going ahead.
+- The question is a NetBox-style dialog (`askFirst()`), also used for
+  deleting a shape. NetBox doesn't share Bootstrap's scripts with plugins,
+  so it is opened by clicking a hidden button with `data-bs-*` attributes.
+
+## Colors
+
+No fixed colors: `map.css` and `map.js` use NetBox's `--tblr-*` variables
+without a fallback value, so check that a variable exists before using it.
+The default device health colors are names that `health.py` turns into those
+variables. Two exceptions, checked by `ColorTests`:
+
+- The default color of a shape (`DEFAULT_COLOR` in `map.js`, and the
+  field's default in `models.py`) is saved with each new shape, and a shape
+  still in it counts as having no color of its own.
+- `export.js` puts pictures on white. It reads the other colors from the
+  page as the browser shows them.
+
+## Addresses
+
+NetBox's menu marks every item whose address the page's address starts
+with. Maps are therefore at `maps/` and `maps/<id>/`, beside `markers/`,
+`overlays/` and `shapes/`. The first addresses, `/plugins/map/` and
+`/plugins/map/<id>/`, show the same pages. Links use the new ones, because
+Django picks the last matching pattern in `urls.py`.
 
 ## Other pages
 
@@ -597,8 +672,9 @@ cd /opt/netbox/netbox
 python manage.py test netbox_map
 ```
 
-CI runs them on the oldest supported NetBox release and the latest tested
-one, only for pull requests that change code. Lint with `ruff check .`
+CI runs them on the newest supported NetBox for pull requests that change
+code. Before a release, start the Test workflow by hand from the Actions tab:
+it also tests NetBox 4.7.0. Lint with `ruff check .`
 (settings in `pyproject.toml`).
 
 ## Translations

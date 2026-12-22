@@ -71,11 +71,11 @@ is open.
 
 ## Editing a map
 
-**Edit map** in the map's card header turns on the editor. **Done** turns
+**Edit Map** in the map's card header turns on the editor. **Done** turns
 it off. Everything is saved as you go.
 
 **Discard**, next to **Done**, puts the map back as it was when you clicked
-**Edit map** and turns the editor off. It asks first when you have changed
+**Edit Map** and turns the editor off. It asks first when you have changed
 something. It undoes only your own changes: what other users changed on
 the map meanwhile stays, unless they changed the same marker, shape or
 image as you. An image you deleted while editing can't be brought back,
@@ -86,13 +86,13 @@ because its file is deleted with it.
 | Add a device, rack, map link or label | Right-click the spot, pick what to add, then pick it from the list (or type the label). Devices and racks are limited to the map's region, site or location when it has one. |
 | Move a marker | Drag it. |
 | Put a marker that has no position yet on the map | Click its name under **Not on the map yet**, then click the spot. |
-| Add any other object | **Add marker**, click the spot, then pick the object in the form. |
+| Add any other object | **Add Marker**, click the spot, then pick the object in the form. |
 | Draw a line or an area | **Line** or **Area**, click the points, then **Finish** or double-click the last point. A dashed line shows where the next click goes. **Undo** (or Backspace) removes the last point. |
 | Draw straight across or up and down | A piece that is nearly straight across or up and down snaps to it, and an orange guide shows what it lines up with. Hold Shift to always snap, Alt to never snap. This also works when moving a shape's points, where a point can line up with the point before it one way and the point after it the other way, for neat corners. |
 | Draw a circle | **Circle**, click the center, then a point on the edge. |
 | Draw a cable route | **Cable**, click the points along the route, **Finish**, then pick the cable, cable bundle or circuit it belongs to. Cables are listed by both ends (device and port) with their label, site and rack; type device, port, site or rack names to narrow the list, or pick a type of end (such as front ports or rear ports) under the search box. When the route starts and ends on markers (such as two racks), cables already running between them are listed first, marked **Suggested**. |
 | Draw a wireless link | **Wireless**, click the device or rack marker at one end, then the one at the other end, **Finish**, then pick the wireless link. Links are listed by both ends (device and interface) with their SSID, site and rack. Links already running between the two markers are listed first, marked **Suggested**. The line is drawn dotted, in the link's status color, and stays straight as drawn: it does not join the lanes of cables between the same markers. |
-| Add cables NetBox already has | **Suggest cables** lists the cables between racks and devices on the map that have no line yet, grouped by the two markers they connect (a cable on a device with its own marker goes to that device, else to its rack). **Add** draws one as a straight line between the two markers, or along the path other lines between them take; **Add all** adds every cable of the pair. Cables of one cable bundle are offered as that bundle. Wireless links between the two markers are listed after the cables and always drawn straight. Click the pair's names to show both markers. The page reloads when the list is closed. |
+| Add cables NetBox already has | **Suggest Cables** lists the cables between racks and devices on the map that have no line yet, grouped by the two markers they connect (a cable on a device with its own marker goes to that device, else to its rack). **Add** draws one as a straight line between the two markers, or along the path other lines between them take; **Add all** adds every cable of the pair. Cables of one cable bundle are offered as that bundle. Wireless links between the two markers are listed after the cables and always drawn straight. Click the pair's names to show both markers. The eye button hides a suggestion (or every suggestion of the pair) on this map for good; **Show hidden suggestions** at the bottom lists them to show one again. Cables on front ports (patch cords) are not suggested unless an administrator turns on `suggest_front_ports`. The page reloads when the list is closed. |
 | Add a junction | **Junction**, then click the spot. A junction is a point lines run through, such as a manhole, cable well or pole. |
 | Attach a line to something | While drawing a line or cable, click on a marker or junction (a ring shows it snaps), or on the edge of an area or circle. This works for every point, not just the ends: a cable drawn through a junction runs through it. Attached points follow when the marker or junction moves. |
 | Jump to a place (world maps) | Type a city, an address, or a latitude and longitude such as `48.85, 2.35` in the box at the top right, then Enter. When several places match, pick one from the list. |
@@ -105,9 +105,9 @@ because its file is deleted with it.
 | Delete a shape | Click it, then **Delete**. |
 | Move a label | Drag a marker's name, or an area's or circle's label, to where it reads best. A marker's name moves with the marker. |
 | Change a choice in a pick list | **Back** at the top of a search goes back to the first choice (such as cable, cable bundle or circuit); a route already drawn is kept. |
-| Set where the map opens | Move and zoom the map, then **Set start view**. **Clear start view** goes back to fitting everything. |
+| Set where the map opens | Move and zoom the map, then **Set Start View**. **Clear Start View** goes back to fitting everything. |
 | Turn the map | Type the angle next to the turn icon. 90 puts north on the right. |
-| Add an image | **Add image**. On a world map, **Place in view** then puts it in the middle of what you see. |
+| Add an image | **Add Image**. On a world map, **Place in View** then puts it in the middle of what you see. |
 | Move or stretch an image | Drag its round middle handle to move it, its square corner handles to stretch it. |
 | Change an image's opacity | The slider next to its name. |
 
@@ -118,12 +118,14 @@ Esc cancels the current tool.
 
 ## Maps on other pages
 
-- **Show on map** appears on the page of any object that is on a map. It
+- **Show on Map** appears on the page of any object that is on a map. It
   opens the map zoomed in on the object. A device that isn't on a map
   itself is shown through its rack, location or site, in that order.
 - A region, site group, site or location page shows the maps assigned to
   it.
 - A rack page shows the maps the rack is on, with the rack marked.
+- Scrolling over these small maps scrolls the page. Hold Ctrl (Cmd on a Mac)
+  while scrolling to zoom the map.
 
 ## Maps
 
@@ -255,7 +257,18 @@ Everything on a map uses the same x/y numbers:
 
 Everything is available under `/api/plugins/map/`: `maps/`, `overlays/`,
 `markers/` and `shapes/`. Overlay images are uploaded as
-`multipart/form-data`. A marker's object is given as `object_type` (such as
+`multipart/form-data`, with the map's ID in `map`:
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" -F map=1 -F name="Floor plan" -F image=@plan.png \
+  https://netbox.example.com/api/plugins/map/overlays/
+```
+
+An overlay's `image_url` is the address that checks the user's permission to
+view it. A marker's object is given as `object_type` (such as
 `dcim.rack`) and `object_id`.
 `maps/<id>/cable-suggestions/` lists the cables and wireless links between
-racks and devices on a map that have no line on it yet (read only).
+racks and devices on a map that have no line on it yet (read only; with
+`?hidden=true`, the ones hidden on the map). `POST
+maps/<id>/cable-suggestions/hide/` with `{"routes": [{"type": "dcim.cable",
+"id": 12}], "hidden": true}` hides them (`false` shows them again).
