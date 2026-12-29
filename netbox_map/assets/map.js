@@ -2655,7 +2655,42 @@
   function mapPageSize(width) {
     var rem = parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 16;
     var wide = window.innerWidth > 768;
-    return L.point(wide ? width - 18 * rem : width, Math.max(420, window.innerHeight - 260));
+    // The map's page measures what else it shows (fitToWindow) and keeps it.
+    var around = parseInt(remembered('page-around'), 10) || 260;
+    return L.point(wide ? width - 18 * rem : width, Math.max(PAGE_MIN_HEIGHT, window.innerHeight - around));
+  }
+
+  // The lowest the map on its own page gets, so a very short window still
+  // shows a usable map (the page scrolls then). Matches min-height in map.css.
+  var PAGE_MIN_HEIGHT = 220;
+
+  // Makes the map's own page fit the window, so that the page has no scroll
+  // bar: the map and sidebar get the height left over by the header, tabs,
+  // card title, toolbar and footer. Their height is measured, not guessed,
+  // because NetBox, themes and the editor toolbar change it. On narrow
+  // screens the sidebar sits under the map and the page scrolls, as before.
+  function fitToWindow(layout, onChange) {
+    var narrow = window.matchMedia('(max-width: 768px)');
+    function fit() {
+      if (narrow.matches) {
+        layout.style.removeProperty('--nbm-height');
+      } else {
+        // Made taller than the window first, so the page surely overflows:
+        // what overflows then is exactly what the rest of the page takes.
+        // Both happen before the browser paints, so nothing flickers.
+        var tall = window.innerHeight * 2;
+        layout.style.setProperty('--nbm-height', tall + 'px');
+        var around = document.documentElement.scrollHeight - tall;
+        layout.style.setProperty('--nbm-height', Math.max(PAGE_MIN_HEIGHT, window.innerHeight - around) + 'px');
+        remember('page-around', around);
+      }
+      if (onChange) { onChange(); }
+    }
+    fit();
+    window.addEventListener('resize', fit);
+    // Fonts and pictures can change the header's height once they arrive.
+    window.addEventListener('load', fit);
+    return fit;
   }
 
   // A still picture of one map's start view, as the map's page opens it:
@@ -2787,6 +2822,12 @@
 
   function render(element, data, options) {
     options = options || {};
+    // The map's own page is sized to the window (fitToWindow), which needs
+    // the whole page, footer included, so it waits until the page is read.
+    if (element.closest('.nbm-layout') && document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', function () { render(element, data, options); });
+      return null;
+    }
     var edit = !!options.edit;
     csrfToken = data.csrf_token || csrfToken;
     defaultColors = data.default_colors || {};
@@ -2810,6 +2851,10 @@
     // A small map in another object's page leaves the wheel to the page.
     var embedded = element.classList.contains('nbm-compact');
     if (embedded) { mapOptions.scrollWheelZoom = false; }
+    // On the map's own page the map is sized to the window before it opens,
+    // so its first view fits the whole map into what is actually shown.
+    var layout = !embedded && element.closest('.nbm-layout');
+    var refit = layout ? fitToWindow(layout, function () { if (map) { map.invalidateSize(); } }) : null;
     var map = L.map(element, mapOptions);
     if (embedded) {
       guardWheel(map, element, step);
@@ -3005,6 +3050,18 @@
     setTimeout(function () { map.invalidateSize(); }, 0);
 
     if (edit) { startEditor(state, options.toolbar); }
+    // The toolbar grows when a tool shows its options or its buttons wrap:
+    // the map then takes what is left. Only a change of the toolbar's own
+    // height counts, so the map's resizing does not start another round.
+    if (refit && options.toolbar && window.ResizeObserver) {
+      var toolbarHeight = options.toolbar.offsetHeight;
+      new ResizeObserver(function () {
+        if (options.toolbar.offsetHeight !== toolbarHeight) {
+          toolbarHeight = options.toolbar.offsetHeight;
+          refit();
+        }
+      }).observe(options.toolbar);
+    }
     return map;
   }
 
