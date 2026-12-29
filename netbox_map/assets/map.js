@@ -192,7 +192,8 @@
     var timer = null;
     var pending = null;
     function start(event) {
-      if (state.labelDrag) { return; }
+      // No card while a label is dragged or a right-click menu is open.
+      if (state.labelDrag || state.map.getContainer().querySelector('.nbm-menu')) { return; }
       var what = content(event);
       if (!what || what.key === pending || (state.cardFor === layer && state.cardKey === what.key)) { return; }
       pending = what.key;
@@ -202,15 +203,16 @@
       clearTimeout(timer);
       timer = setTimeout(function () { pending = null; showCard(state, layer, what, anchor); }, HOVER_DELAY);
     }
-    // In the editor a click starts work on the object (moving, reshaping), so
-    // the card stays away until the mouse leaves it.
+    // In the editor a click starts work on the object (moving, reshaping),
+    // and a right-click opens a menu, so the card stays away until the mouse
+    // leaves the object.
     var quiet = false;
     layer.on('mouseover', function (event) { cancelHide(state); if (!quiet) { start(event); } });
     // Along a line, the part under the mouse (and so the card) can change.
     if (!layer.getLatLng) { layer.on('mousemove', function (event) { if (!quiet) { start(event); } }); }
     layer.on('mouseout', function () { quiet = false; clearTimeout(timer); pending = null; hideSoon(state); });
-    layer.on('click dragstart', function () {
-      if (state.edit) { quiet = true; }
+    layer.on('click dragstart contextmenu', function (event) {
+      if (state.edit || event.type === 'contextmenu') { quiet = true; }
       clearTimeout(timer);
       pending = null;
       hideCard(state);
@@ -234,9 +236,9 @@
 
   function showCard(state, layer, what, anchor) {
     if (!state.card) {
-      // In the editor a click on the map itself (adding a point, placing a
-      // marker) closes the card too.
-      if (state.edit) { state.map.on('click', function () { hideCard(state); }); }
+      // In the editor a click or right-click on the map itself (adding a
+      // point, opening the add menu) closes the card too.
+      if (state.edit) { state.map.on('click contextmenu', function () { hideCard(state); }); }
       state.card = L.DomUtil.create('div', 'nbm-hover', state.map.getContainer());
       L.DomEvent.disableClickPropagation(state.card);
       L.DomEvent.disableScrollPropagation(state.card);

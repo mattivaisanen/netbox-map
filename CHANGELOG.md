@@ -22,8 +22,9 @@ Changed:
 
 - The hover card of a device that is not in a rack leaves out the rack and
   position.
-- In the editor, a click on a marker, a line or the map closes the hover
-  card. It comes back when the mouse leaves the object and returns.
+- In the editor, a click or right-click on a marker, a line or the map
+  closes the hover card. It comes back when the mouse leaves the object and
+  returns. No hover card opens while a right-click menu is open.
 - Device markers show an icon for their device role, such as a camera,
   printer, switch, server or firewall. The icon is found from words in the
   role's name; the new setting `role_icons` sets it for other roles.
