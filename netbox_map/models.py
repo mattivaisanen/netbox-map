@@ -48,6 +48,24 @@ MAP_PARTS = ('mapmarker', 'mapoverlay', 'mapshape')
 # What Suggest cables offers, and so what a map can hide from it.
 SUGGESTION_TYPES = ('dcim.cable', 'dcim.cablebundle', 'wireless.wirelesslink')
 
+# The sidebar's Show switches that a map can hide when it opens (CATEGORIES
+# in map.js), plus "names" for the names next to markers and areas.
+DEFAULT_HIDDEN_PARTS = (
+    'device', 'rack', 'map', 'other', 'label', 'cable', 'wireless', 'area', 'line', 'circle', 'junction', 'image',
+    'names',
+)
+
+
+def is_hidden_key(key):
+    """A value allowed in Map.default_hidden: a part key, or a device role as role:<ID> or role:none."""
+    if not isinstance(key, str):
+        return False
+    if key.startswith('role:'):
+        role = key[len('role:'):]
+        return role == 'none' or role.isdecimal()
+    return key in DEFAULT_HIDDEN_PARTS
+
+
 ROUTE_MODELS = (('dcim', 'cable'), ('dcim', 'cablebundle'), ('circuits', 'circuit'), ('wireless', 'wirelesslink'))
 
 
@@ -117,6 +135,11 @@ class Map(NetBoxModel):
     # lists them again, by type: {"dcim.cable": [12, 13], "dcim.cablebundle":
     # [4], "wireless.wirelesslink": [7]}. See cable_suggestions.py.
     hidden_suggestions = models.JSONField(verbose_name=_('hidden suggestions'), default=dict, blank=True)
+    # What the sidebar's Show switches hide when the map opens, for everyone
+    # who has not changed them on this map: part keys ("cable", "area", ...),
+    # "names" for the names next to markers and areas, and "role:<id>" or
+    # "role:none" for device roles. See DEFAULT_HIDDEN_PARTS.
+    default_hidden = models.JSONField(verbose_name=_('hidden when opened'), default=list, blank=True)
 
     clone_fields = ('parent', 'base_layer', 'scope_type', 'scope_id', 'rotation')
 
@@ -168,6 +191,13 @@ class Map(NetBoxModel):
                 'Enter hidden suggestions in the format {"dcim.cable": [12, 13]}. The numbers are object IDs '
                 'of the type dcim.cable, dcim.cablebundle or wireless.wirelesslink.'
             )})
+
+        hidden = self.default_hidden
+        if hidden and not (isinstance(hidden, list) and all(is_hidden_key(key) for key in hidden)):
+            raise ValidationError({'default_hidden': _(
+                'Enter a list of what to hide, for example ["cable", "names", "role:3"]. Allowed values: {keys}, '
+                'and role:<ID> or role:none for device roles.'
+            ).format(keys=', '.join(DEFAULT_HIDDEN_PARTS))})
 
     @property
     def has_default_view(self):
