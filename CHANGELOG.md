@@ -28,6 +28,9 @@ Changed:
   site or location, then devices and racks at that site without a
   location. Typing searches all devices or racks, with those in the map's
   place first. A submap without a place of its own uses its parent map's.
+- Maps on device, rack, site and location pages show nothing when the
+  mouse rests on them: no hover cards, tooltips or hidden names. A click
+  still opens the object. The map's own page is unchanged.
 - The hover card of a device that is not in a rack leaves out the rack and
   position.
 - In the editor, a click or right-click on a marker, a line or the map
