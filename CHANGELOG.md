@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+Changed:
+
+- A junction that no line runs through yet is drawn twice as large, so it
+  is easier to see and click.
+
 ## 0.2.0 (2026-12-22)
 
 New:
