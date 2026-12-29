@@ -73,11 +73,18 @@
     window.alert(t('The changes could not be saved: {error}', { error: error.message }));
   }
 
-  // A round pin with an icon: the marker's own color, else the default
-  // color for its kind of object (setting), else the object's status color.
-  function markerIcon(marker, highlighted) {
+  // A marker's fill color, or null to use its status color (a class).
+  // In order: the marker's own color, then a device's role color, then the
+  // default color for its kind of object (setting). The role comes before
+  // the setting so that devices read by role (switch, printer, ...).
+  function markerColor(marker) {
     var kind = { device: 'device', rack: 'rack', other: 'object' }[markerCategory(marker)];
-    var color = marker.color || defaultColors[kind];
+    return marker.color || (marker.role && marker.role.color) || defaultColors[kind] || null;
+  }
+
+  // A round pin with an icon, in markerColor(), else the object's status color.
+  function markerIcon(marker, highlighted) {
+    var color = markerColor(marker);
     var classes = 'nbm-pin';
     if (!color) { classes += ' text-bg-' + (marker.status || 'primary'); }
     if (marker.map_link) { classes += ' nbm-pin-link'; }
@@ -2981,7 +2988,12 @@
     var list = L.DomUtil.create('div', 'list-group list-group-flush', section);
     items.forEach(function (item) {
       var row = L.DomUtil.create('div', 'list-group-item d-flex align-items-center gap-2 px-2 py-1', list);
-      if (item.dot) { L.DomUtil.create('span', 'nbm-dot text-bg-' + item.dot, row); }
+      // The dot repeats the marker's color: a color value, else a status class.
+      if (item.dotColor) {
+        L.DomUtil.create('span', 'nbm-dot', row).style.backgroundColor = item.dotColor;
+      } else if (item.dot) {
+        L.DomUtil.create('span', 'nbm-dot text-bg-' + item.dot, row);
+      }
       var name = L.DomUtil.create('a', 'flex-fill text-truncate', row);
       name.textContent = item.text;
       name.href = item.onClick ? '#' : item.url;
@@ -3173,6 +3185,8 @@
           text: part.marker ? item.label : (item.label || item.route_name),
           url: part.marker ? item.url : item.route_url,
           dot: item.status,
+          // Markers use the pin's own color, so a device's dot shows its role.
+          dotColor: part.marker ? markerColor(item) : null,
           onClick: function () { focus(part); },
         };
       }).sort(function (a, b) { return a.text.localeCompare(b.text); }));

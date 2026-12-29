@@ -21,6 +21,10 @@ Changed:
 - A map's page has two tabs: **Map** holds only the map and its side
   panel, and **Objects** holds the map's details and the lists of its
   submaps, markers, overlays and shapes.
+- Device markers, and their dots in the side panel, take the color of
+  their device role, so that switches, printers and other roles are told
+  apart at a glance. A marker's own color still comes first. The device's
+  status is still shown when the mouse rests on the marker.
 - Lines and cables snap straight across or up and down less eagerly: only
   when within about 2 degrees, and never from more than 14 pixels away.
 - When a line's point is dragged near a marker, junction or area, it snaps
