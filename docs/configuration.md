@@ -114,7 +114,7 @@ PLUGINS_CONFIG = {
 
 | Type | Used for |
 |---|---|
-| `device`, `rack`, `object` | Markers of devices, racks and other objects without a color of their own, instead of their status color. |
+| `device`, `rack`, `object` | Markers of devices, racks and other objects without a color of their own, instead of their status color. A device whose role has a color uses the role's color instead. |
 | `cable` | Cable routes without a color of their own whose cable has no color, instead of their status color. |
 | `wireless` | Wireless links without a color of their own, instead of their status color. |
 | `line`, `area`, `circle`, `junction` | Shapes still in the color new shapes get (`#2196f3`). |
