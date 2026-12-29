@@ -15,9 +15,14 @@ New:
 - The side panel of a map has a switch per device role under **Devices**,
   to show only the devices of some roles. The choice is remembered in the
   browser.
+- Device markers show an icon for their device role, such as a camera,
+  printer, switch, server or firewall. The icon is found from words in the
+  role's name; the new setting `role_icons` sets it for other roles.
 
 Changed:
 
+- Icons on light-colored markers, such as yellow ones, are dark so that
+  they stay readable.
 - The Map tab fits the browser window, so the page no longer scrolls. The
   map takes the height that is left after the header, tabs, editor toolbar
   and footer, and follows when the window or toolbar changes size. On a

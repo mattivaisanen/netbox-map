@@ -82,6 +82,16 @@
     return marker.color || (marker.role && marker.role.color) || defaultColors[kind] || null;
   }
 
+  // The icon color that reads on a pin of this fill: dark on light fills
+  // (yellow, light gray), white on the rest. Same rule and threshold as
+  // NetBox's own foreground_color(), so pins match its colored labels.
+  function iconColorOn(fill) {
+    var hex = String(fill || '').replace('#', '');
+    if (!/^[0-9a-f]{6}$/i.test(hex)) { return 'var(--tblr-white)'; }
+    var r = parseInt(hex.slice(0, 2), 16), g = parseInt(hex.slice(2, 4), 16), b = parseInt(hex.slice(4, 6), 16);
+    return r * 0.299 + g * 0.587 + b * 0.114 > 150 ? 'var(--tblr-dark)' : 'var(--tblr-white)';
+  }
+
   // A round pin with an icon, in markerColor(), else the object's status color.
   function markerIcon(marker, highlighted) {
     var color = markerColor(marker);
@@ -90,7 +100,7 @@
     if (marker.map_link) { classes += ' nbm-pin-link'; }
     if (marker.square) { classes += ' nbm-pin-square'; }
     if (highlighted) { classes += ' nbm-pin-highlight'; }
-    var style = color ? ' style="background-color:' + color + ';color:var(--tblr-white)"' : '';
+    var style = color ? ' style="background-color:' + escapeHtml(color) + ';color:' + iconColorOn(color) + '"' : '';
     // Device health (setting device_health): a small dot on the pin's corner,
     // beside the pin rather than in it, so turned pins don't turn it.
     var dot = marker.health
@@ -3256,6 +3266,10 @@
         // The dot shows the role's own color, chosen by the user in NetBox.
         var dot = L.DomUtil.create('span', 'nbm-dot me-1', text);
         if (entry.role && entry.role.color) { dot.style.backgroundColor = entry.role.color; } else { dot.classList.add('text-bg-secondary'); }
+        // The role's icon on the map (role_icons.py), so that a wrong guess is easy to spot.
+        if (entry.role && entry.role.icon) {
+          L.DomUtil.create('i', 'mdi mdi-' + entry.role.icon + ' text-secondary me-1', text).setAttribute('aria-hidden', 'true');
+        }
         text.appendChild(document.createTextNode(entry.role ? entry.role.name : t('Other roles')));
         L.DomUtil.create('span', 'text-secondary ms-1', text).textContent = entry.count;
         L.DomEvent.on(box, 'change', function () {

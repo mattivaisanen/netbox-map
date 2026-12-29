@@ -19,6 +19,7 @@ TYPES = {
     'rack_elevation': bool,
     'default_colors': dict,
     'device_health': dict,
+    'role_icons': dict,
     'suggest_front_ports': bool,
 }
 
