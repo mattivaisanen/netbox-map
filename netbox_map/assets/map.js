@@ -1245,20 +1245,25 @@
 
   // A junction is about as wide as the lanes of the lines running through
   // it (their combined width), so it covers where they turn without
-  // standing out much wider than them.
+  // standing out much wider than them. A junction no line runs through yet
+  // is drawn twice the smallest size, so it is easy to see and click.
+  var JUNCTION_MIN = 3;        // radius in pixels
+  var JUNCTION_ALONE = 6;      // radius in pixels, no lines running through
   function sizeJunctions(state) {
     Object.keys(state.shapes).forEach(function (id) {
       var entry = state.shapes[id];
       if (entry.data.kind !== 'junction') { return; }
       var widest = LANE;   // pixels
+      var connected = false;
       Object.keys(state.groups).forEach(function (key) {
         if (key.split('|').indexOf('s' + id) < 0) { return; }
+        connected = true;
         var count = state.groups[key].length;
         // A bundle is drawn two lanes wide, a trunk packed (TRUNK_AT).
         var pixels = count > BUNDLE_AT ? 2 * LANE : count > TRUNK_AT ? count * TRUNK_LANE + 5 : count * LANE;
         widest = Math.max(widest, pixels);
       });
-      entry.layer.setRadius(Math.min(30, Math.max(3, widest / 2)));
+      entry.layer.setRadius(connected ? Math.min(30, Math.max(JUNCTION_MIN, widest / 2)) : JUNCTION_ALONE);
     });
   }
 
@@ -2779,7 +2784,7 @@
       } else if (shape.kind === 'junction') {
         // A ring that lines run through; sizeJunctions() sets its size.
         layer = L.circleMarker(points[0], {
-          radius: 3, color: shapeColor(shape), weight: 2, fillOpacity: 1, pane: 'nbmJunctions', className: 'nbm-junction',
+          radius: JUNCTION_ALONE, color: shapeColor(shape), weight: 2, fillOpacity: 1, pane: 'nbmJunctions', className: 'nbm-junction',
         });
       } else {
         // Seen through; drawLine() draws what is seen (see "Lines" above).
