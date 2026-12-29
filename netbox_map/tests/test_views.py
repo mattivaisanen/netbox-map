@@ -325,13 +325,14 @@ class HiddenObjectTests(TestCase):
     def test_device_role_needs_view_permission(self):
         grant(self.user, ['view'], Device)
         self.client.force_login(type(self.user).objects.get(pk=self.user.pk))
-        role = self.client.get(self.map.get_absolute_url()).context['map_data']['markers'][0]['role']
-        self.assertIsNone(role)
-        # With permission to view roles, the role filter gets the role.
+        marker = self.client.get(self.map.get_absolute_url()).context['map_data']['markers'][0]
+        # Neither the role nor an icon that gives it away.
+        self.assertEqual((marker['role'], marker['icon']), (None, 'server'))
+        # With permission to view roles, the role filter gets the role, and the pin its icon.
         grant(self.user, ['view'], DeviceRole)
         self.client.force_login(type(self.user).objects.get(pk=self.user.pk))
-        role = self.client.get(self.map.get_absolute_url()).context['map_data']['markers'][0]['role']
-        self.assertEqual(role['name'], 'Router')
+        marker = self.client.get(self.map.get_absolute_url()).context['map_data']['markers'][0]
+        self.assertEqual((marker['role']['name'], marker['icon']), ('Router', 'router'))
 
     def test_hidden_maps_are_left_out(self):
         secret = make_map('Secret plan')

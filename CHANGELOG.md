@@ -24,6 +24,18 @@ Changed:
   position.
 - In the editor, a click on a marker, a line or the map closes the hover
   card. It comes back when the mouse leaves the object and returns.
+- Device markers show an icon for their device role, such as a camera,
+  printer, switch, server or firewall. The icon is found from words in the
+  role's name; the new setting `role_icons` sets it for other roles.
+
+Changed:
+
+- Icons on light-colored markers, such as yellow ones, are dark so that
+  they stay readable.
+- The Map tab fits the browser window, so the page no longer scrolls. The
+  map takes the height that is left after the header, tabs, editor toolbar
+  and footer, and follows when the window or toolbar changes size. On a
+  phone the side panel stays below the map.
 - A map's page has two tabs: **Map** holds only the map and its side
   panel, and **Objects** holds the map's details and the lists of its
   submaps, markers, overlays and shapes.

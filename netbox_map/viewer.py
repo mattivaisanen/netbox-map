@@ -15,15 +15,15 @@ from django.utils.http import urlencode
 from dcim.models import Cable, Device
 from wireless.models import WirelessLink
 
-from . import cable_search, health, wireless_search
+from . import cable_search, health, role_icons, wireless_search
 from .choices import BaseLayerChoices
 from .models import MapMarker
 from .settings import get_setting, hex_color, is_layer
 from .visibility import sees, visible_objects
 
-# Icons used when a marker has none of its own.
+# Icons used when a marker has none of its own. Devices get their role's
+# icon instead (role_icons.py).
 DEFAULT_ICONS = {
-    'dcim.device': 'server',
     'dcim.rack': 'server-network',
     'dcim.site': 'domain',
     'dcim.location': 'floor-plan',
@@ -65,15 +65,17 @@ def describe(part, obj=None):
     return part.description or (getattr(obj, 'description', '') or '' if obj is not None else '')
 
 
-def _marker(marker, user, visible=None, health_config=None):
+def _marker(marker, user, visible=None, health_config=None, chosen_icons=None):
     """
     One marker for the browser, or None when the user may not see its object.
     `health_config` is health.settings() read once per map ({} when off); None: read it here.
+    `chosen_icons` is role_icons.chosen_icons(), also read once per map; None: read it here.
     """
     obj = marker.object
     if marker.object_type_id and not sees(obj, user, visible):
         return None
     type_label = f'{marker.object_type.app_label}.{marker.object_type.model}' if marker.object_type_id else ''
+    role = _role(obj, user, visible, chosen_icons)
     status_color = obj.get_status_color() if obj is not None and hasattr(obj, 'get_status_color') else None
     return {
         'id': marker.pk,
@@ -90,15 +92,26 @@ def _marker(marker, user, visible=None, health_config=None):
         'map_link': marker.is_map_link,
         # Racks are drawn as squares, everything else as round pins.
         'square': type_label == 'dcim.rack',
-        'icon': marker.icon or DEFAULT_ICONS.get(type_label, OBJECT_ICON if obj is not None else LABEL_ICON),
+        'icon': marker.icon or _default_icon(obj, type_label, role),
         'color': f'#{marker.color}' if marker.color else None,
         'status': status_color or ('secondary' if obj is not None else None),
         # The device health dot (setting `device_health`), or None.
         'health': _health(obj, type_label, health_config),
         # The device's role, for the role filter in the sidebar.
-        'role': _role(obj, user, visible),
+        'role': role,
         'edit_url': reverse('plugins:netbox_map:mapmarker_edit', args=[marker.pk]),
     }
+
+
+def _default_icon(obj, type_label, role):
+    """
+    The icon of a marker without one of its own. A device gets its role's
+    icon (role_icons.py), but only when the user may see the role, so that
+    the icon never tells more than the role filter does.
+    """
+    if type_label == 'dcim.device':
+        return role['icon'] if role else role_icons.DEVICE_ICON
+    return DEFAULT_ICONS.get(type_label, OBJECT_ICON if obj is not None else LABEL_ICON)
 
 
 def _health(obj, type_label, config=None):
@@ -110,15 +123,20 @@ def _health(obj, type_label, config=None):
     return health.device_health(obj, config) if config else None
 
 
-def _role(obj, user, visible=None):
+def _role(obj, user, visible=None, chosen_icons=None):
     """
-    A device marker's role as {id, name, color}, or None. A role the user
-    may not view is left out, so its name never reaches the page.
+    A device marker's role as {id, name, color, icon}, or None. A role the
+    user may not view is left out, so its name never reaches the page.
+    `chosen_icons` is role_icons.chosen_icons(); None: read it here.
     """
     role = getattr(obj, 'role', None) if isinstance(obj, Device) else None
     if role is None or not sees(role, user, visible):
         return None
-    return {'id': role.pk, 'name': role.name, 'color': f'#{role.color}' if role.color else None}
+    return {
+        'id': role.pk, 'name': role.name, 'color': f'#{role.color}' if role.color else None,
+        # The icon devices with this role get on the map, shown in the role filter.
+        'icon': role_icons.role_icon(role, chosen_icons),
+    }
 
 
 def _overlay(overlay):
@@ -282,7 +300,10 @@ def map_data(map_, request, highlight=None):
     cable_search.prefetch_ends(s.object for s in shapes if isinstance(s.object, Cable))
     wireless_search.prefetch_ends(s.object for s in shapes if isinstance(s.object, WirelessLink))
     health_config = health.settings() or {}
-    markers = [data for data in (_marker(marker, user, visible, health_config) for marker in markers) if data]
+    chosen_icons = role_icons.chosen_icons()
+    markers = [
+        data for data in (_marker(marker, user, visible, health_config, chosen_icons) for marker in markers) if data
+    ]
     return_url = map_.get_absolute_url()
     return {
         'id': map_.pk,

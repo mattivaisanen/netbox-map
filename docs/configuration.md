@@ -11,6 +11,7 @@ to its default; `python manage.py check` lists such mistakes.
 | `device_health` | dict | `{}` (off) | A small colored dot on device markers showing how fresh a value on the device is. See below. |
 | `geocoder_url` | string | `'https://nominatim.openstreetmap.org/search'` | Address of a [Nominatim](https://nominatim.org)-compatible search, used by the place box in the map editor. The browser calls it directly. Empty: the box accepts only coordinates. |
 | `hover_fields` | dict | `{}` | Details on the card shown when the mouse rests on a marker or a cable route, per object type. See below. |
+| `role_icons` | dict | `{}` | Icons of device markers by device role slug, for roles the built-in word match does not recognize. See below. |
 | `rack_elevation` | boolean | `True` | Show a rack's front elevation on its card. |
 | `suggest_front_ports` | boolean | `False` | **Suggest Cables** also lists cables with an end on a front port (patch cords). Off: only cables between rear ports, interfaces and other ports are suggested. |
 
@@ -129,6 +130,53 @@ PLUGINS_CONFIG = {
 }
 ```
 
+
+## Device role icons
+
+Device markers show an icon for their device role. The icon is found from
+the words in the role's slug and name, in this order. The first match wins:
+
+| Words in the role | Icon |
+|---|---|
+| firewall, fw, ngfw, utm | `wall-fire` |
+| camera, cam, cctv, nvr, surveillance | `cctv` |
+| printer, print, mfp, plotter | `printer` |
+| load balancer, lb, adc | `scale-balance` |
+| router, gateway, gw | `router` |
+| access point, ap, wap, wifi, wlan, wireless | `access-point` |
+| switch, sw | `router-network` |
+| storage, nas, san | `nas` |
+| ups, battery | `battery-charging-high` |
+| pdu, power | `power-socket-eu` |
+| phone, voip, telephone | `phone-voip` |
+| console, terminal server, kvm | `console` |
+| patch panel, patch | `ethernet` |
+| modem, ont, cpe | `router-wireless` |
+| laptop, notebook | `laptop` |
+| workstation, desktop, pc, computer | `desktop-tower` |
+| display, screen, signage | `monitor` |
+| door, access control, badge, card reader | `door-closed-lock` |
+| sensor, environment, temperature | `thermometer` |
+| server, host, hypervisor, compute, esxi, blade | `server` |
+
+Words of four or more letters also match longer words, so "cameras" and
+"switches" match too. A role that matches nothing keeps the server icon.
+A marker with an icon of its own keeps it.
+
+`role_icons` sets the icon of a role by its slug, for roles that are not
+recognized or get the wrong icon. Use any
+[Material Design Icons](https://pictogrammers.com/library/mdi/) name,
+without the `mdi-` prefix:
+
+```python
+PLUGINS_CONFIG = {
+    'netbox_map': {
+        'role_icons': {'kiosk': 'monitor', 'lab-gear': 'flask-outline'},
+    },
+}
+```
+
+Users who may not view device roles see the server icon on every device.
 
 ## Device health
 

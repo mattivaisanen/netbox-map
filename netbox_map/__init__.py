@@ -73,6 +73,10 @@ class NetBoxMapConfig(PluginConfig):
         # device is, such as when it last answered. Off until `field` is
         # set; see health.py for the keys and their defaults.
         'device_health': {},
+        # Icons of device markers by device role slug, such as
+        # {'cctv': 'cctv'}, for roles the built-in word match gets wrong or
+        # misses (see role_icons.py). Material Design Icons names.
+        'role_icons': {},
         # Suggest cables also lists cables with an end on a front port
         # (patch cords). Off: only trunks and other cables are offered.
         'suggest_front_ports': False,

@@ -7,7 +7,7 @@
 .nbm-scale { display: block; position: relative; width: 30px; height: 30px; transform-origin: 0 0;
   transform: scale(var(--nbm-scale, 1)); }
 .nbm-pin { display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%;
-  border: 2px solid var(--tblr-white); box-shadow: 0 1px 4px color-mix(in srgb, var(--tblr-black) 45%, transparent); font-size: 16px; line-height: 1; }
+  border: 2px solid var(--tblr-white); box-shadow: 0 1px 4px color-mix(in srgb, var(--tblr-black) 45%, transparent); font-size: 18px; line-height: 1; }
 /* Racks are squares; links to other maps are diamonds. */
 .nbm-pin-square { border-radius: 3px; }
 .nbm-pin-link { border-radius: 4px; transform: rotate(45deg); width: 26px; height: 26px; margin: 2px; }
@@ -99,8 +99,9 @@
 
 /* The map page: map and sidebar side by side, stacked on narrow screens. */
 .nbm-layout { display: flex; }
-.nbm-layout .nbm-map { flex: 1 1 auto; min-width: 0; }
-.nbm-sidebar { flex: 0 0 18rem; height: calc(100vh - 260px); min-height: 420px; overflow-y: auto; padding: .75rem; font-size: .875rem; }
+/* map.js fitToWindow sets --nbm-height to what the window has left, so the page does not scroll. */
+.nbm-layout .nbm-map { flex: 1 1 auto; min-width: 0; height: var(--nbm-height, calc(100vh - 260px)); min-height: 220px; }
+.nbm-sidebar { flex: 0 0 18rem; height: var(--nbm-height, calc(100vh - 260px)); min-height: 220px; overflow-y: auto; padding: .75rem; font-size: .875rem; }
 @media (max-width: 768px) {
   .nbm-layout { flex-direction: column; }
   .nbm-sidebar { flex-basis: auto; height: auto; min-height: 0; border-left: 0 !important; border-top: 1px solid var(--tblr-border-color); }

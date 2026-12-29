@@ -82,6 +82,16 @@
     return marker.color || (marker.role && marker.role.color) || defaultColors[kind] || null;
   }
 
+  // The icon color that reads on a pin of this fill: dark on light fills
+  // (yellow, light gray), white on the rest. Same rule and threshold as
+  // NetBox's own foreground_color(), so pins match its colored labels.
+  function iconColorOn(fill) {
+    var hex = String(fill || '').replace('#', '');
+    if (!/^[0-9a-f]{6}$/i.test(hex)) { return 'var(--tblr-white)'; }
+    var r = parseInt(hex.slice(0, 2), 16), g = parseInt(hex.slice(2, 4), 16), b = parseInt(hex.slice(4, 6), 16);
+    return r * 0.299 + g * 0.587 + b * 0.114 > 150 ? 'var(--tblr-dark)' : 'var(--tblr-white)';
+  }
+
   // A round pin with an icon, in markerColor(), else the object's status color.
   function markerIcon(marker, highlighted) {
     var color = markerColor(marker);
@@ -90,7 +100,7 @@
     if (marker.map_link) { classes += ' nbm-pin-link'; }
     if (marker.square) { classes += ' nbm-pin-square'; }
     if (highlighted) { classes += ' nbm-pin-highlight'; }
-    var style = color ? ' style="background-color:' + color + ';color:var(--tblr-white)"' : '';
+    var style = color ? ' style="background-color:' + escapeHtml(color) + ';color:' + iconColorOn(color) + '"' : '';
     // Device health (setting device_health): a small dot on the pin's corner,
     // beside the pin rather than in it, so turned pins don't turn it.
     var dot = marker.health
@@ -2666,7 +2676,42 @@
   function mapPageSize(width) {
     var rem = parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 16;
     var wide = window.innerWidth > 768;
-    return L.point(wide ? width - 18 * rem : width, Math.max(420, window.innerHeight - 260));
+    // The map's page measures what else it shows (fitToWindow) and keeps it.
+    var around = parseInt(remembered('page-around'), 10) || 260;
+    return L.point(wide ? width - 18 * rem : width, Math.max(PAGE_MIN_HEIGHT, window.innerHeight - around));
+  }
+
+  // The lowest the map on its own page gets, so a very short window still
+  // shows a usable map (the page scrolls then). Matches min-height in map.css.
+  var PAGE_MIN_HEIGHT = 220;
+
+  // Makes the map's own page fit the window, so that the page has no scroll
+  // bar: the map and sidebar get the height left over by the header, tabs,
+  // card title, toolbar and footer. Their height is measured, not guessed,
+  // because NetBox, themes and the editor toolbar change it. On narrow
+  // screens the sidebar sits under the map and the page scrolls, as before.
+  function fitToWindow(layout, onChange) {
+    var narrow = window.matchMedia('(max-width: 768px)');
+    function fit() {
+      if (narrow.matches) {
+        layout.style.removeProperty('--nbm-height');
+      } else {
+        // Made taller than the window first, so the page surely overflows:
+        // what overflows then is exactly what the rest of the page takes.
+        // Both happen before the browser paints, so nothing flickers.
+        var tall = window.innerHeight * 2;
+        layout.style.setProperty('--nbm-height', tall + 'px');
+        var around = document.documentElement.scrollHeight - tall;
+        layout.style.setProperty('--nbm-height', Math.max(PAGE_MIN_HEIGHT, window.innerHeight - around) + 'px');
+        remember('page-around', around);
+      }
+      if (onChange) { onChange(); }
+    }
+    fit();
+    window.addEventListener('resize', fit);
+    // Fonts and pictures can change the header's height once they arrive.
+    window.addEventListener('load', fit);
+    return fit;
   }
 
   // A still picture of one map's start view, as the map's page opens it:
@@ -2798,6 +2843,12 @@
 
   function render(element, data, options) {
     options = options || {};
+    // The map's own page is sized to the window (fitToWindow), which needs
+    // the whole page, footer included, so it waits until the page is read.
+    if (element.closest('.nbm-layout') && document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', function () { render(element, data, options); });
+      return null;
+    }
     var edit = !!options.edit;
     csrfToken = data.csrf_token || csrfToken;
     defaultColors = data.default_colors || {};
@@ -2821,6 +2872,10 @@
     // A small map in another object's page leaves the wheel to the page.
     var embedded = element.classList.contains('nbm-compact');
     if (embedded) { mapOptions.scrollWheelZoom = false; }
+    // On the map's own page the map is sized to the window before it opens,
+    // so its first view fits the whole map into what is actually shown.
+    var layout = !embedded && element.closest('.nbm-layout');
+    var refit = layout ? fitToWindow(layout, function () { if (map) { map.invalidateSize(); } }) : null;
     var map = L.map(element, mapOptions);
     if (embedded) {
       guardWheel(map, element, step);
@@ -3237,6 +3292,10 @@
         // The dot shows the role's own color, chosen by the user in NetBox.
         var dot = L.DomUtil.create('span', 'nbm-dot me-1', text);
         if (entry.role && entry.role.color) { dot.style.backgroundColor = entry.role.color; } else { dot.classList.add('text-bg-secondary'); }
+        // The role's icon on the map (role_icons.py), so that a wrong guess is easy to spot.
+        if (entry.role && entry.role.icon) {
+          L.DomUtil.create('i', 'mdi mdi-' + entry.role.icon + ' text-secondary me-1', text).setAttribute('aria-hidden', 'true');
+        }
         text.appendChild(document.createTextNode(entry.role ? entry.role.name : t('Other roles')));
         L.DomUtil.create('span', 'text-secondary ms-1', text).textContent = entry.count;
         L.DomEvent.on(box, 'change', function () {

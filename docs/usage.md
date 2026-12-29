@@ -17,6 +17,12 @@ view.
   the card that appears when the mouse rests on it. Each shows its
   name below it. Racks are square, links to other maps are diamonds, and
   everything else is round.
+- Device markers show an icon for their device role: a camera, printer,
+  switch, server, firewall, access point and so on. The icon is found from
+  words in the role's name, so most roles need no setup. The role switches
+  in the side panel show each role's icon. An administrator can set the
+  icon of a role that is not recognized; see `role_icons` in
+  [configuration](configuration.md#device-role-icons).
 - Rest the mouse on a marker, or on a cable route, to see a card with the
   object's details and its description. Labels, lines, areas and circles
   with a description show it the same way. Move the mouse onto the card to
@@ -196,7 +202,8 @@ A marker is one NetBox object at a point on the map, or a text label:
   object's own description.
 - **Icon** and **Color:** optional. The icon is a
   [Material Design Icons](https://pictogrammers.com/library/mdi/) name
-  without the `mdi-` prefix.
+  without the `mdi-` prefix. Leave it blank to use the default icon; for
+  a device, that is the icon of its role.
 - **Position:** x and y. Leave them empty to place the marker later.
 
 Devices can also show a small colored dot on their marker, telling how
