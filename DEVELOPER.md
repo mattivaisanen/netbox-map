@@ -156,15 +156,23 @@ out). The page embeds it with `json_script` and calls
 - **Image-only maps** use `L.CRS.Simple`, so one map unit is one pixel of
   the image. An overlay without corners is drawn at `[0, 0]`–`[height,
   width]`.
+- **Embedded maps** draw lines, areas and circles on one canvas
+  (`CardCanvas`, own pane `nbmCanvas`) instead of Leaflet's SVG layers. In
+  some Chrome and Edge setups an SVG layer over the background was painted
+  solid black, hiding tiles and overlay images; hiding the SVG brought the
+  background back, while opacity, isolation, translateZ, contain and
+  will-change changes did not. One canvas, not one per pane, so the mouse
+  reaches every shape; `_initPath` keeps the panes' drawing order. CSS
+  colors (`var(--tblr-...)` and the `nbm-route-*`, `nbm-junction`,
+  `nbm-bundle`, `nbm-select-*` classes in map.css) are read from the page
+  when drawn, since a canvas takes only plain colors. The full map page
+  still uses SVG.
 - **Embedded maps** start only when their card is on screen
-  (`renderWhenShown()`, IntersectionObserver). Chrome and Edge left the
-  background (tiles, vector map, overlay images) black in a map started
-  below the visible part of the page; markers still showed.
+  (`renderWhenShown()`, IntersectionObserver).
 - **Embedded maps** (`inc/map_embed.html`, class `nbm-compact`) also turn off
   Leaflet's wheel zoom (`guardWheel()`): a plain wheel scrolls the page
   and shows a short hint, Ctrl/Cmd + wheel zooms one step. Without this,
-  scrolling past the card zoomed the map out of the area or in past its
-  background, which looked like the background going black.
+  scrolling past the card zoomed the map instead of scrolling the page.
 - **Fitting:** everything placed is added to one bounds and the map starts
   with `fitBounds()`. A circle's bounds are worked out by hand, because
   Leaflet needs the map's view to compute them and the view isn't set yet.
