@@ -109,7 +109,7 @@ because its file is deleted with it.
 
 | To | Do |
 |---|---|
-| Add a device, rack, map link or label | Right-click the spot, pick what to add, then pick it from the list (or type the label). Devices and racks are limited to the map's region, site or location when it has one. |
+| Add a device, rack, map link or label | Right-click the spot, pick what to add, then pick it from the list (or type the label). The list first shows devices and racks in the map's region, site or location (or its parent map's), then those at that site without a location. Typing searches all of them, with the map's own listed first. When a device without a location is added, **Set Location** gives it the narrowest location the map knows for that spot. |
 | Move a marker | Drag it. |
 | Put a marker that has no position yet on the map | Click its name under **Not on the map yet**, then click the spot. |
 | Add any other object | Right-click the spot and pick **Other object**, then choose it in the form. Saving brings you back to the editor. **Add Marker**, then a click on the spot, opens the same menu. |

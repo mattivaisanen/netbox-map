@@ -15,4 +15,6 @@ urlpatterns = router.urls + [
     path('cable-search/', views.CableSearchView.as_view(), name='cable_search'),
     # The same for wireless links.
     path('wireless-search/', views.WirelessSearchView.as_view(), name='wireless_search'),
+    # The location a device without one can get from where it is on a map.
+    path('markers/<int:pk>/location/', views.MarkerLocationView.as_view(), name='marker_location'),
 ]

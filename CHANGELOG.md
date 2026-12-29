@@ -26,12 +26,20 @@ New:
   browser.
 - Right-click on a map outside the editor offers **Edit Map** to users who
   may edit the map.
+- When a device without a location is added to a map, the editor offers
+  to set its location to the narrowest one the map knows for that spot:
+  the location of a map that an area there opens, or else the map's own
+  location. Only users who may change the device see the offer.
 
 Changed:
 
 - Zooming with a trackpad (pinch or two-finger scroll) is smooth: the map
   follows the fingers and settles on the nearest zoom step when they stop.
   A mouse wheel zooms with a short animation, by the same amount as before.
+- **Add device** and **Add rack** first list what is in the map's region,
+  site or location, then devices and racks at that site without a
+  location. Typing searches all devices or racks, with those in the map's
+  place first. A submap without a place of its own uses its parent map's.
 - The side panel's switches are now remembered per map instead of once
   for all maps. Maps without a default view still start from the switches
   chosen before this change.
