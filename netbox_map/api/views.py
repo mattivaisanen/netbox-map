@@ -1,16 +1,19 @@
 """REST API: /api/plugins/map/."""
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.shortcuts import get_object_or_404
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from dcim.models import Cable
-from netbox.api.authentication import IsAuthenticatedOrLoginNotRequired
+from dcim.models import Cable, Device
+from netbox.api.authentication import IsAuthenticatedOrLoginNotRequired, TokenPermissions
 from netbox.api.viewsets import NetBoxModelViewSet
+from users.models import Token
 from wireless.models import WirelessLink
 
-from .. import cable_search, cable_suggestions, filtersets, wireless_search
+from .. import cable_search, cable_suggestions, filtersets, locations, wireless_search
 from ..models import Map, MapMarker, MapOverlay, MapShape
 from ..visibility import VisibleRelationsAPIMixin
 from . import serializers
@@ -114,3 +117,55 @@ class WirelessSearchView(APIView):
             wireless_search.parse_near(request.query_params.getlist('near')),
         )[:_limit(request)]
         return Response({'results': [wireless_search.describe(link) for link in links]})
+
+
+class TokenWritePermission(TokenPermissions):
+    """
+    Only the token check of NetBox's TokenPermissions: a read-only token
+    can't write. The view checks the objects themselves.
+    """
+
+    def has_permission(self, request, view):
+        return not isinstance(request.auth, Token) or self._verify_write_permission(request)
+
+    def has_object_permission(self, request, view, obj):
+        return True
+
+
+class MarkerLocationView(APIView):
+    """
+    The location a device marker's device could get, when the device has
+    none (locations.suggested_location()). GET: {"location": {"id", "display",
+    "url"}} or {"location": null}. POST: gives the device that location, with
+    NetBox's own checks and change log, and answers with the device's new
+    location. Needs permission to change the device.
+    """
+    permission_classes = [IsAuthenticatedOrLoginNotRequired, TokenWritePermission]
+
+    def _marker(self, request, pk):
+        return get_object_or_404(
+            MapMarker.objects.restrict(request.user, 'view').select_related('map', 'object_type'), pk=pk,
+        )
+
+    @staticmethod
+    def _describe(location):
+        if location is None:
+            return {'location': None}
+        return {'location': {'id': location.pk, 'display': str(location), 'url': location.get_absolute_url()}}
+
+    def get(self, request, pk):
+        return Response(self._describe(locations.suggested_location(self._marker(request, pk), request.user)))
+
+    def post(self, request, pk):
+        marker = self._marker(request, pk)
+        # Worked out again here, so the browser can't send another location.
+        location = locations.suggested_location(marker, request.user)
+        if location is None:
+            raise ValidationError({'location': 'No location can be set for this device from the map.'})
+        try:
+            locations.set_location(marker.object, location, request.user)
+        except Device.DoesNotExist:
+            raise PermissionDenied()
+        except DjangoValidationError as error:
+            raise ValidationError({'location': error.messages})
+        return Response(self._describe(location))

@@ -4235,36 +4235,77 @@
       filter.addEventListener('change', function () { searchFilters[source.url] = filter.value; load(); });
     }
 
+    // One button in the list. `elsewhere`: found outside the map's place,
+    // so its site and location are shown under the name.
+    function item(obj, elsewhere) {
+      var placed = taken(source.type + ':' + obj.id);
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'list-group-item list-group-item-action py-1 px-2';
+      button.disabled = placed;
+      button.textContent = placed ? t('{name} (on this map)', { name: obj.display }) : obj.display;
+      if (obj.suggested) {
+        // The cable search's guess: runs between what the route connects.
+        var badge = document.createElement('span');
+        badge.className = 'badge text-bg-success ms-1';
+        badge.textContent = t('Suggested');
+        button.appendChild(badge);
+      }
+      var detail = obj.detail;
+      if (elsewhere) {
+        detail = [obj.site, obj.location].filter(Boolean).map(function (o) { return o.display; }).join(' / ');
+      }
+      if (detail) {
+        var line = document.createElement('div');
+        line.className = 'small text-secondary';
+        line.textContent = detail;
+        button.appendChild(line);
+      }
+      button.addEventListener('click', function () { pick(obj, source.type); });
+      return button;
+    }
+
+    // A gray heading between the map's own objects and the others.
+    function heading(text) {
+      var line = document.createElement('div');
+      line.className = 'small text-secondary px-2 pt-2 pb-1';
+      line.textContent = text;
+      return line;
+    }
+
+    // Devices and racks in the map's place (source.groups) come first.
+    // With nothing typed, only those are listed; a search also finds the
+    // others, under source.other_heading.
     function load() {
-      var url = source.url + (source.url.indexOf('?') < 0 ? '?' : '&') + 'limit=12&brief=1&q=' + encodeURIComponent(input.value);
+      var query = input.value.trim();
+      var url = source.url + (source.url.indexOf('?') < 0 ? '?' : '&') + 'limit=12&q=' + encodeURIComponent(query);
       if (filter && filter.value) { url += '&end=' + encodeURIComponent(filter.value); }
       (source.near || []).forEach(function (object) { url += '&near=' + encodeURIComponent(object); });
-      api('GET', url).then(function (json) {
+      var groups = source.groups || [];
+      var requests = groups.length
+        ? groups.map(function (group) { return api('GET', url + '&brief=1&' + group.filter); })
+        : [api('GET', url + '&brief=1')];
+      if (groups.length && query) {
+        requests.push(api('GET', url + '&fields=id,display,site,location'));
+      }
+      Promise.all(requests).then(function (answers) {
+        var seen = {};
+        var shown = 0;
         results.innerHTML = '';
-        json.results.forEach(function (obj) {
-          var placed = taken(source.type + ':' + obj.id);
-          var item = document.createElement('button');
-          item.type = 'button';
-          item.className = 'list-group-item list-group-item-action py-1 px-2';
-          item.disabled = placed;
-          item.textContent = placed ? t('{name} (on this map)', { name: obj.display }) : obj.display;
-          if (obj.suggested) {
-            // The cable search's guess: runs between what the route connects.
-            var badge = document.createElement('span');
-            badge.className = 'badge text-bg-success ms-1';
-            badge.textContent = t('Suggested');
-            item.appendChild(badge);
-          }
-          if (obj.detail) {
-            var detail = document.createElement('div');
-            detail.className = 'small text-secondary';
-            detail.textContent = obj.detail;
-            item.appendChild(detail);
-          }
-          item.addEventListener('click', function () { pick(obj, source.type); });
-          results.appendChild(item);
+        answers.forEach(function (answer, i) {
+          var fresh = answer.results.filter(function (obj) { return !seen[obj.id]; });
+          fresh.forEach(function (obj) { seen[obj.id] = true; });
+          if (!fresh.length) { return; }
+          var elsewhere = groups.length > 0 && i === groups.length;
+          var title = elsewhere ? source.other_heading : (groups[i] && groups[i].heading);
+          if (title) { results.appendChild(heading(title)); }
+          fresh.forEach(function (obj) { results.appendChild(item(obj, elsewhere)); });
+          shown += fresh.length;
         });
-        if (!json.results.length) { results.innerHTML = '<div class="text-secondary small p-1">' + t('No results found') + '</div>'; }
+        if (!shown) {
+          var empty = groups.length && !query ? source.empty : t('No results found');
+          results.innerHTML = '<div class="text-secondary small p-1">' + escapeHtml(empty) + '</div>';
+        }
       }).catch(failed);
     }
     input.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(load, 250); });
@@ -4591,8 +4632,43 @@
     function create(fields) {
       return api('POST', data.api.markers, Object.assign({ map: data.id }, fields))
         .then(function (created) { return api('GET', data.marker_data_url.replace('/0/', '/' + created.id + '/')); })
-        .then(function (marker) { data.markers.push(marker); addMarker(state, marker, true); close(); })
+        .then(function (marker) {
+          data.markers.push(marker);
+          addMarker(state, marker, true);
+          return offerLocation(marker);
+        })
         .catch(failed);
+    }
+
+    // A device added without a location of its own: offers the narrowest
+    // location the map knows for that spot (locations.py), when the server
+    // has one and the user may change the device. Otherwise closes the menu.
+    function offerLocation(marker) {
+      if (!marker.object || marker.object.indexOf('dcim.device:') !== 0 || !data.api.marker_location) {
+        close();
+        return null;
+      }
+      var url = data.api.marker_location.replace('/0/', '/' + marker.id + '/');
+      return api('GET', url).then(function (json) {
+        if (!json.location || !menu) { close(); return; }
+        menu.innerHTML = '';
+        var text = L.DomUtil.create('div', 'small px-2 pt-1 pb-2', menu);
+        text.textContent = t('{device} has no location. Set its location to {location}?', {
+          device: marker.label, location: json.location.display,
+        });
+        var buttons = L.DomUtil.create('div', 'btn-list px-2 pb-1', menu);
+        var set = L.DomUtil.create('button', 'btn btn-sm btn-primary', buttons);
+        set.type = 'button';
+        set.textContent = t('Set Location');
+        var skip = L.DomUtil.create('button', 'btn btn-sm btn-outline-secondary', buttons);
+        skip.type = 'button';
+        skip.textContent = t('Not Now');
+        skip.addEventListener('click', close);
+        set.addEventListener('click', function () {
+          set.disabled = skip.disabled = true;
+          api('POST', url).then(close, function (error) { close(); failed(error); });
+        });
+      });
     }
 
     function search(kind, point) {

@@ -11,11 +11,12 @@ from django.db.models import prefetch_related_objects
 from django.middleware.csrf import get_token
 from django.urls import reverse
 from django.utils.http import urlencode
+from django.utils.translation import gettext as _
 
-from dcim.models import Cable, Device
+from dcim.models import Cable, Device, Location
 from wireless.models import WirelessLink
 
-from . import cable_search, health, role_icons, wireless_search
+from . import cable_search, health, locations, role_icons, wireless_search
 from .choices import BaseLayerChoices
 from .models import MapMarker
 from .settings import get_setting, hex_color, is_layer
@@ -231,23 +232,49 @@ def marker_data(marker, user):
     return _marker(marker, user)
 
 
+def _place_groups(scope, user):
+    """
+    The groups the right-click menu lists first for a map in `scope`: the
+    objects in that place, and for a location also those at its site that
+    have no location yet (often new devices). Each is {filter: the REST API
+    filter, heading: shown above the group, or None}.
+    """
+    model = scope._meta.model_name
+    groups = [{'filter': urlencode({SCOPE_FILTERS[model]: scope.pk}), 'heading': None}]
+    if isinstance(scope, Location):
+        site = scope.site
+        groups.append({
+            'filter': urlencode({'site_id': site.pk, 'location_id': 'null'}),
+            'heading': (_('In {site}, without a location').format(site=site) if sees(site, user)
+                        else _('Without a location')),
+        })
+    return groups
+
+
 def _search_sources(map_, user):
     """
-    Where the right-click menu looks for devices, racks and maps. Devices and
-    racks are limited to the map's region, site group, site or location
-    when it has one.
+    Where the right-click menu looks for devices, racks and maps. For a map
+    in a region, site group, site or location (its own, or a parent map's),
+    devices and racks get `groups` (_place_groups()): the menu lists only
+    those until the user types, and then lists them first, before the
+    others under `other_heading`.
     """
     sources = {}
-    scope_filter = ''
-    if map_.scope_type_id and map_.scope_type.model in SCOPE_FILTERS:
-        scope_filter = urlencode({SCOPE_FILTERS[map_.scope_type.model]: map_.scope_id})
+    scope = locations.effective_scope(map_)
+    if scope is not None and scope._meta.model_name not in SCOPE_FILTERS:
+        scope = None
+    place = str(scope) if scope is not None and sees(scope, user) else None
     for kind, (object_type, viewname, permission) in SEARCHABLE.items():
         if not user.has_perm(permission):
             continue
-        url = reverse(viewname)
-        if scope_filter and kind in SCOPED_SEARCHES:
-            url += f'?{scope_filter}'
-        sources[kind] = {'type': object_type, 'url': url}
+        sources[kind] = {'type': object_type, 'url': reverse(viewname)}
+        if scope is not None and kind in SCOPED_SEARCHES:
+            sources[kind].update(
+                groups=_place_groups(scope, user),
+                other_heading=_('Not in {place}').format(place=place) if place else _('Other places'),
+                empty=(_('None in {place}. Type to search everywhere.').format(place=place) if place
+                       else _('None here. Type to search everywhere.')),
+            )
     if 'cable' in sources:
         # The cable search can be narrowed to cables with a given type of end.
         sources['cable']['filters'] = cable_search.end_filters()
@@ -346,6 +373,8 @@ def map_data(map_, request, highlight=None):
             # Cables in NetBox between racks and devices on the map (cable_suggestions.py).
             'cable_suggestions': reverse('plugins-api:netbox_map-api:map-cable-suggestions', args=[map_.pk]),
             'hide_suggestions': reverse('plugins-api:netbox_map-api:map-hide-cable-suggestions', args=[map_.pk]),
+            # The location a newly added device without one can get (locations.py); 0 stands for the marker.
+            'marker_location': reverse('plugins-api:netbox_map-api:marker_location', args=[0]),
         },
         'add_marker_url': reverse('plugins:netbox_map:mapmarker_add') + '?' + urlencode(
             # Back to the editor, to go on editing.
