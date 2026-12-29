@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+New:
+
+- The side panel of a map has a switch per device role under **Devices**,
+  to show only the devices of some roles. The choice is remembered in the
+  browser.
+
 ## 0.2.0 (2026-12-22)
 
 New:

@@ -146,3 +146,5 @@
   background: color-mix(in srgb, var(--tblr-black) 45%, transparent); color: var(--tblr-white); font-size: 1rem; font-weight: 600; pointer-events: none;
   opacity: 0; transition: opacity .2s; }
 .nbm-wheel-hint.nbm-shown { opacity: 1; }
+/* Device role switches, indented under the Devices switch. */
+.nbm-role-filter { margin-left: 1.5rem; }

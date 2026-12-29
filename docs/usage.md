@@ -58,7 +58,10 @@ corner shows or hides it) has:
   few meters apart. **Reset** puts it back. Saved for this map, for
   everyone.
 - **Show:** switches to hide devices, racks, map links, labels, cables,
-  wireless links, areas, lines, circles or images.
+  wireless links, areas, lines, circles or images. When the devices on the
+  map have more than one role, each role gets its own switch under
+  **Devices**, so that only some roles are shown. Devices whose role you
+  do not have permission to view are listed as **Other roles**.
 - **Maps:** submaps and the maps this one links to.
 - **Racks**, **Devices**, **Cables and circuits** and **Wireless links:**
   what is on the map. Cables show their label followed by both ends,

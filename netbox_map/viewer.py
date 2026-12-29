@@ -7,11 +7,12 @@ assets/map.js.
 Positions go to the browser as stored (x, y). map.js turns them into
 Leaflet's [y, x] order.
 """
+from django.db.models import prefetch_related_objects
 from django.middleware.csrf import get_token
 from django.urls import reverse
 from django.utils.http import urlencode
 
-from dcim.models import Cable
+from dcim.models import Cable, Device
 from wireless.models import WirelessLink
 
 from . import cable_search, health, wireless_search
@@ -94,6 +95,8 @@ def _marker(marker, user, visible=None, health_config=None):
         'status': status_color or ('secondary' if obj is not None else None),
         # The device health dot (setting `device_health`), or None.
         'health': _health(obj, type_label, health_config),
+        # The device's role, for the role filter in the sidebar.
+        'role': _role(obj, user, visible),
         'edit_url': reverse('plugins:netbox_map:mapmarker_edit', args=[marker.pk]),
     }
 
@@ -105,6 +108,17 @@ def _health(obj, type_label, config=None):
     if config is None:
         config = health.settings()
     return health.device_health(obj, config) if config else None
+
+
+def _role(obj, user, visible=None):
+    """
+    A device marker's role as {id, name, color}, or None. A role the user
+    may not view is left out, so its name never reaches the page.
+    """
+    role = getattr(obj, 'role', None) if isinstance(obj, Device) else None
+    if role is None or not sees(role, user, visible):
+        return None
+    return {'id': role.pk, 'name': role.name, 'color': f'#{role.color}' if role.color else None}
 
 
 def _overlay(overlay):
@@ -257,9 +271,12 @@ def map_data(map_, request, highlight=None):
         .select_related('object_type').prefetch_related('object')
     )
     shapes = list(map_.shapes.restrict(user, 'view').select_related('link', 'object_type').prefetch_related('object'))
+    # Device roles for the role filter, in one query for all devices.
+    devices = [m.object for m in markers if isinstance(m.object, Device)]
+    prefetch_related_objects(devices, 'role')
     visible = visible_objects(
         [m.object for m in markers if m.object_type_id] + [s.object for s in shapes if s.object_type_id]
-        + [s.link for s in shapes if s.link_id], user
+        + [s.link for s in shapes if s.link_id] + [d.role for d in devices], user
     )
     # The ends of cable and wireless routes, named by route_name(), in a fixed number of queries.
     cable_search.prefetch_ends(s.object for s in shapes if isinstance(s.object, Cable))
