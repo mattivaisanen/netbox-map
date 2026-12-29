@@ -346,6 +346,8 @@ def map_data(map_, request, highlight=None):
         ),
         'rotation': map_.rotation,
         'layer_offsets': map_.layer_offsets or {},
+        # What the sidebar's Show switches hide when the map opens (Map.default_hidden).
+        'default_hidden': map_.default_hidden or [],
         'default_colors': default_colors(),
         'place': _place(map_, user),
         'submaps': [

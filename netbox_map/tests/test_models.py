@@ -10,7 +10,7 @@ from dcim.models import CableBundle
 
 from .. import images, signals
 from ..choices import ShapeKindChoices
-from ..forms import MapShapeForm
+from ..forms import MapForm, MapShapeForm
 from ..models import Map, MapMarker, MapOverlay, MapShape
 from .utils import PNG_1PX, make_device, make_map, make_site
 
@@ -51,6 +51,23 @@ class MapViewSettingsTests(TestCase):
             map_.layer_offsets = offsets
             with self.subTest(offsets=offsets), self.assertRaises(ValidationError):
                 map_.full_clean()
+
+    def test_default_hidden_is_checked(self):
+        map_ = make_map()
+        map_.default_hidden = ['cable', 'names', 'role:3', 'role:none']
+        map_.full_clean()
+        for hidden in (['nothing'], ['role:x'], 'cable', [3]):
+            map_.default_hidden = hidden
+            with self.subTest(hidden=hidden), self.assertRaises(ValidationError):
+                map_.full_clean()
+
+    def test_map_form_keeps_hidden_roles(self):
+        # Roles are saved on the map page; the form only sets the other switches.
+        map_ = make_map(default_hidden=['cable', 'role:3'])
+        form = MapForm(instance=map_, data={'name': map_.name, 'base_layer': map_.base_layer,
+                                            'hidden_parts': ['area', 'names']})
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.save().default_hidden, ['area', 'names', 'role:3'])
 
     def test_rotation_is_limited(self):
         make_map('Turned', rotation=-45)
@@ -210,6 +227,21 @@ class ShapeTests(TestCase):
         line = MapShape.objects.create(map=map_, kind=ShapeKindChoices.LINE, points=[[0, 0], [1, 1]])
         self.assertNotIn('link', MapShapeForm(instance=line).fields)
         self.assertIn('link', MapShapeForm(instance=area).fields)
+
+    def test_form_resets_moved_label(self):
+        map_ = make_map()
+        area = MapShape.objects.create(
+            map=map_, kind=ShapeKindChoices.AREA, points=[[0, 0], [1, 0], [1, 1]], label='Yard', color='aa1409',
+        )
+        # Not moved: no switch.
+        self.assertNotIn('reset_label', MapShapeForm(instance=area).fields)
+        area.label_position = [0.2, 0.8]
+        area.save()
+        form = MapShapeForm(instance=area, data={'label': 'Yard', 'color': 'aa1409', 'level': 0, 'reset_label': 'on'})
+        self.assertTrue(form.is_valid(), form.errors)
+        form.save()
+        area.refresh_from_db()
+        self.assertIsNone(area.label_position)
 
 
 @override_settings(MEDIA_ROOT='/tmp/netbox-map-tests')

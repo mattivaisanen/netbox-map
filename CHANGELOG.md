@@ -4,6 +4,15 @@
 
 New:
 
+- Each map can have a default view: which switches under **Show** are off
+  when the map opens, for example to show only devices and areas. Set it
+  with **Save as Default** in the side panel, or under **Default View** in
+  the map form. **Reset to Default** goes back to it.
+- A **Names** switch in the side panel hides the names next to markers and
+  areas.
+- A label moved by hand can be put back in its default position: select
+  **Reset label position** in the marker's or shape's popup while editing
+  the map, or in its edit form. The option shows only for moved labels.
 - Markers close together on the screen are drawn smaller, down to half
   their size, so they don't cover each other. They grow back when you
   zoom in.
@@ -28,6 +37,9 @@ Changed:
   site or location, then devices and racks at that site without a
   location. Typing searches all devices or racks, with those in the map's
   place first. A submap without a place of its own uses its parent map's.
+- The side panel's switches are now remembered per map instead of once
+  for all maps. Maps without a default view still start from the switches
+  chosen before this change.
 - Maps on device, rack, site and location pages show nothing when the
   mouse rests on them: no hover cards, tooltips or hidden names. A click
   still opens the object. The map's own page is unchanged.
