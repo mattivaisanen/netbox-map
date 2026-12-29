@@ -313,7 +313,17 @@
       if (!movable) { return; }
       var from = null;
       draggableLabel(state, element, {
-        start: function () { from = offset; },
+        start: function () {
+          // declutter may show the name above or beside its pin. The offset
+          // counts from below the pin, so start from where it is seen.
+          var seen = text.getBoundingClientRect();
+          LABEL_PLACES.forEach(function (p) { L.DomUtil.removeClass(text, 'nbm-label-' + p.name); });
+          L.DomUtil.removeClass(text, 'nbm-label-hidden');
+          var below = text.getBoundingClientRect();
+          offset = offset.add([seen.left - below.left, seen.top - below.top]);
+          place(offset);
+          from = offset;
+        },
         move: function (dx, dy) { offset = from.add([dx, dy]); place(offset); },
         done: function () {
           marker.label_offset = [Math.round(offset.x), Math.round(offset.y)];
