@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+New:
+
+- Markers close together on the screen are drawn smaller, down to half
+  their size, so they don't cover each other. They grow back when you
+  zoom in.
+- Names on the map no longer cover each other or the markers. A marker's
+  name moves above, to the right or to the left of it when the place below
+  is taken, and is hidden when there is no room; rest the mouse on the
+  marker to see it. An area's label moves up or down inside the area when
+  markers are in the way. Labels moved by hand stay where they were put.
+
 Changed:
 
 - Lines and cables snap straight across or up and down less eagerly: only
