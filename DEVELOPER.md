@@ -169,9 +169,19 @@ out). The page embeds it with `json_script` and calls
   still uses SVG.
 - **Embedded maps** start only when their card is on screen
   (`renderWhenShown()`, IntersectionObserver).
-- **Embedded maps** (`inc/map_embed.html`, class `nbm-compact`) also turn off
-  Leaflet's wheel zoom (`guardWheel()`): a plain wheel scrolls the page
-  and shows a short hint, Ctrl/Cmd + wheel zooms one step. Without this,
+- **Wheel and trackpad zoom** use `SmoothWheelZoom` (map option
+  `smoothWheelZoom`) instead of Leaflet's `scrollWheelZoom`, which gathers
+  wheel events for 40 ms and then jumps a whole step: choppy on a
+  trackpad. The handler zooms on every animation frame toward a target,
+  keeping the point under the pointer still, and settles on the nearest
+  `zoomSnap` step after 120 ms without input. A trackpad pinch arrives as
+  Ctrl + wheel (Safari: `gesture*` events). Like Leaflet's own `TouchZoom`
+  it uses the private `_moveStart()`, `_move(…, {pinch: true})`,
+  `_moveEnd()` and `_limitZoom()`; `pinch` keeps tile layers from loading
+  each frame. Check these when updating Leaflet.
+- **Embedded maps** (`inc/map_embed.html`, class `nbm-compact`) set
+  `smoothWheelZoom: 'ctrl'` (`guardWheel()` shows the hint): a plain wheel
+  scrolls the page, Ctrl/Cmd + wheel or a pinch zooms the map. Without this,
   scrolling past the card zoomed the map instead of scrolling the page.
 - **Fitting:** everything placed is added to one bounds and the map starts
   with `fitBounds()`. A circle's bounds are worked out by hand, because

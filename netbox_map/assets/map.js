@@ -2819,12 +2819,146 @@
     cards.forEach(function (card) { observer.observe(card); });
   }
 
+  // Smooth zoom for the mouse wheel and the trackpad. Leaflet's own wheel
+  // zoom gathers the wheel for a moment and then jumps a whole step, which a
+  // trackpad, sending many small events, shows as choppy. This handler
+  // follows every event at once, the way a phone pinch does, and settles on
+  // the nearest zoom step when the wheel stops, so tiles stay sharp.
+  // Map option smoothWheelZoom: true, or 'ctrl' to zoom only with Ctrl held
+  // (a trackpad pinch counts as Ctrl + wheel in browsers).
+  var WHEEL_PX_PER_LEVEL = 160;   // trackpad scrolling: pixels per zoom level
+  var WHEEL_NOTCH = 0.5;          // zoom levels for one mouse wheel notch, as before
+  var WHEEL_SETTLE_MS = 120;      // quiet time before the zoom settles on a step
+  var WHEEL_EASE = 0.3;           // share of the remaining zoom done each frame
+
+  var SmoothWheelZoom = L.Handler.extend({
+    addHooks: function () {
+      var container = this._map.getContainer();
+      L.DomEvent.on(container, 'wheel', this._onWheel, this);
+      // Safari sends a trackpad pinch as gesture events instead of a wheel.
+      L.DomEvent.on(container, 'gesturestart', this._onGestureStart, this);
+      L.DomEvent.on(container, 'gesturechange', this._onGestureChange, this);
+      this._map.on('dragstart', this._finish, this);
+    },
+
+    removeHooks: function () {
+      var container = this._map.getContainer();
+      L.DomEvent.off(container, 'wheel', this._onWheel, this);
+      L.DomEvent.off(container, 'gesturestart', this._onGestureStart, this);
+      L.DomEvent.off(container, 'gesturechange', this._onGestureChange, this);
+      this._map.off('dragstart', this._finish, this);
+      this._finish();
+    },
+
+    _onWheel: function (event) {
+      var map = this._map;
+      if (map.options.smoothWheelZoom === 'ctrl' && !(event.ctrlKey || event.metaKey)) { return; }
+      L.DomEvent.stop(event);
+      // A zoom animation (a button, a fit) runs to its end first.
+      if (map._animatingZoom) { return; }
+      var levels;
+      if (event.deltaMode !== 0) {
+        // A mouse wheel that counts in lines or pages: one notch at a time.
+        levels = event.deltaY < 0 ? WHEEL_NOTCH : -WHEEL_NOTCH;
+      } else if (event.ctrlKey && Math.abs(event.deltaY) < 50) {
+        // A trackpad pinch: browsers size it so that 100 px is a scale of e,
+        // so this follows the fingers exactly.
+        levels = -event.deltaY / (100 * Math.LN2);
+      } else {
+        // Trackpad scrolling or a pixel-counting mouse wheel. A mouse notch
+        // (around 100 px) is capped at one notch.
+        levels = -event.deltaY / WHEEL_PX_PER_LEVEL;
+        levels = Math.max(-WHEEL_NOTCH, Math.min(WHEEL_NOTCH, levels));
+      }
+      // Big jumps (mouse notches) are eased in over a few frames; the small
+      // ones a trackpad sends are shown as they come.
+      this._zoomBy(levels, map.mouseEventToContainerPoint(event), Math.abs(levels) >= 0.2);
+    },
+
+    _onGestureStart: function (event) {
+      if (this._map.options.smoothWheelZoom === 'ctrl') { return; }
+      L.DomEvent.preventDefault(event);
+      this._gestureZoom = this._active ? this._target : this._map.getZoom();
+    },
+
+    _onGestureChange: function (event) {
+      if (this._gestureZoom === undefined) { return; }
+      L.DomEvent.preventDefault(event);
+      var target = this._gestureZoom + Math.log(event.scale) / Math.LN2;
+      var current = this._active ? this._target : this._map.getZoom();
+      this._zoomBy(target - current, this._map.mouseEventToContainerPoint(event), false);
+    },
+
+    // Moves the zoom target by `levels`, keeping the place under `point` still.
+    _zoomBy: function (levels, point, ease) {
+      var map = this._map;
+      if (!this._active) {
+        map.stop();
+        map._moveStart(true, false);
+        this._active = true;
+        this._zoom = this._target = map.getZoom();
+        this._point = null;
+      }
+      if (!this._point || !point.equals(this._point)) {
+        this._point = point;
+        this._anchor = map.containerPointToLatLng(point);
+      }
+      this._target = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), this._target + levels));
+      this._ease = ease;
+      this._settling = false;
+      this._lastInput = Date.now();
+      if (!this._frame) { this._frame = L.Util.requestAnimFrame(this._step, this); }
+    },
+
+    // One animation frame: zoom toward the target, and once the wheel has
+    // been quiet a moment, toward the nearest step.
+    _step: function () {
+      this._frame = null;
+      var map = this._map;
+      if (!this._settling && Date.now() - this._lastInput > WHEEL_SETTLE_MS) {
+        var snap = map.options.zoomSnap;
+        if (snap) { this._target = map._limitZoom(Math.round(this._target / snap) * snap); }
+        this._settling = true;
+      }
+      var gap = this._target - this._zoom;
+      var zoom = (this._ease || this._settling) ? this._zoom + gap * WHEEL_EASE : this._target;
+      if (Math.abs(this._target - zoom) < 0.002) { zoom = this._target; }
+      this._zoom = zoom;
+      var done = this._settling && zoom === this._target;
+      // While zooming, background tiles are only scaled ("pinch"), as in a
+      // phone pinch; the last move loads the tiles for the final zoom.
+      map._move(this._centerAt(zoom), zoom, done ? undefined : { pinch: true });
+      if (done) {
+        this._finish();
+      } else {
+        this._frame = L.Util.requestAnimFrame(this._step, this);
+      }
+    },
+
+    // The map center at `zoom` that keeps the anchor under the pointer.
+    _centerAt: function (zoom) {
+      var map = this._map;
+      var offset = this._point.subtract(map.getSize().divideBy(2));
+      return map.unproject(map.project(this._anchor, zoom).subtract(offset), zoom);
+    },
+
+    _finish: function () {
+      if (!this._active) { return; }
+      if (this._frame) { L.Util.cancelAnimFrame(this._frame); this._frame = null; }
+      this._active = false;
+      this._gestureZoom = undefined;
+      this._map._moveEnd(true);
+    }
+  });
+  L.Map.mergeOptions({ smoothWheelZoom: false });
+  L.Map.addInitHook('addHandler', 'smoothWheelZoom', SmoothWheelZoom);
+
   // A small map inside another object's page (inc/map_embed.html) lets the
   // mouse wheel scroll the page: otherwise scrolling past the card zooms the
   // map instead, far out of the area or in past its background, and the page
   // stops scrolling. Ctrl (or Cmd) + wheel zooms the map, as on most sites;
   // a plain wheel shows a short hint and the page scrolls on.
-  function guardWheel(map, element, step) {
+  function guardWheel(element) {
     var hint = L.DomUtil.create('div', 'nbm-wheel-hint', element);
     hint.textContent = t('Use Ctrl + scroll to zoom the map');
     var hideTimer = null;
@@ -2835,11 +2969,8 @@
         hideTimer = setTimeout(function () { hint.classList.remove('nbm-shown'); }, 1200);
         return;   // not handled: the page scrolls
       }
-      // Ctrl + wheel would zoom the whole page; zoom the map one step instead.
-      L.DomEvent.preventDefault(event);
+      // Ctrl + wheel (or a trackpad pinch) zooms the map: SmoothWheelZoom.
       hint.classList.remove('nbm-shown');
-      var zoom = map.getZoom() + (event.deltaY < 0 ? step : -step);
-      map.setZoomAround(map.mouseEventToContainerPoint(event), zoom);
     });
   }
 
@@ -2860,7 +2991,11 @@
     // smaller, which stays sharp; quarter steps would stretch tiles and blur
     // them. Image-only maps can go in quarter steps.
     var step = data.image_only ? 0.25 : 0.5;
-    var mapOptions = { zoomSnap: step, zoomDelta: step, wheelPxPerZoomLevel: 120, attributionControl: !data.image_only };
+    // Wheel and trackpad zoom go through SmoothWheelZoom, not Leaflet's own.
+    var mapOptions = {
+      zoomSnap: step, zoomDelta: step, scrollWheelZoom: false, smoothWheelZoom: true,
+      attributionControl: !data.image_only
+    };
     if (data.image_only) {
       mapOptions.crs = L.CRS.Simple;
       mapOptions.minZoom = -6;
@@ -2871,16 +3006,17 @@
     }
     var rotation = ((data.rotation || 0) % 360 + 360) % 360;
     if (rotation) { mapOptions.crs = turnedCrs(mapOptions.crs || L.CRS.EPSG3857, rotation); }
-    // A small map in another object's page leaves the wheel to the page.
+    // A small map in another object's page leaves the wheel to the page
+    // and zooms only with Ctrl held.
     var embedded = element.classList.contains('nbm-compact');
-    if (embedded) { mapOptions.scrollWheelZoom = false; }
+    if (embedded) { mapOptions.smoothWheelZoom = 'ctrl'; }
     // On the map's own page the map is sized to the window before it opens,
     // so its first view fits the whole map into what is actually shown.
     var layout = !embedded && element.closest('.nbm-layout');
     var refit = layout ? fitToWindow(layout, function () { if (map) { map.invalidateSize(); } }) : null;
     var map = L.map(element, mapOptions);
     if (embedded) {
-      guardWheel(map, element, step);
+      guardWheel(element);
       // Lines and shapes of every pane go on one canvas (CardCanvas).
       // Its own pane, above the overlay images and below the markers.
       map.createPane('nbmCanvas').style.zIndex = 410;
