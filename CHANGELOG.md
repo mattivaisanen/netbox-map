@@ -23,6 +23,10 @@ Changed:
 
 - Icons on light-colored markers, such as yellow ones, are dark so that
   they stay readable.
+- The Map tab fits the browser window, so the page no longer scrolls. The
+  map takes the height that is left after the header, tabs, editor toolbar
+  and footer, and follows when the window or toolbar changes size. On a
+  phone the side panel stays below the map.
 - A map's page has two tabs: **Map** holds only the map and its side
   panel, and **Objects** holds the map's details and the lists of its
   submaps, markers, overlays and shapes.
