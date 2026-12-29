@@ -33,6 +33,9 @@ New:
 
 Changed:
 
+- Zooming with a trackpad (pinch or two-finger scroll) is smooth: the map
+  follows the fingers and settles on the nearest zoom step when they stop.
+  A mouse wheel zooms with a short animation, by the same amount as before.
 - **Add device** and **Add rack** first list what is in the map's region,
   site or location, then devices and racks at that site without a
   location. Typing searches all devices or racks, with those in the map's
