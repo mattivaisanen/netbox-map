@@ -104,8 +104,8 @@
     // Device health (setting device_health): a small dot on the pin's corner,
     // beside the pin rather than in it, so turned pins don't turn it.
     var dot = marker.health
-      ? '<span class="nbm-health" style="background-color:' + escapeHtml(marker.health.color) + '" title="' +
-        escapeHtml(marker.health.title) + '"></span>'
+      ? '<span class="nbm-health" style="background-color:' + escapeHtml(marker.health.color) + '"' +
+        (marker.health.title ? ' title="' + escapeHtml(marker.health.title) + '"' : '') + '></span>'
       : '';
     return L.divIcon({
       className: 'nbm-marker',
@@ -145,7 +145,7 @@
       draggable: edit && data.can.change_marker,
       zIndexOffset: highlighted ? 1000 : 0,
       // The browser's own tooltip, for markers without a card (see below).
-      title: marker.object || marker.description ? '' : marker.label,
+      title: state.embedded || marker.object || marker.description ? '' : marker.label,
     }).addTo(state.map);
     layer.nbmLabel = marker.label;
     layer.nbmData = marker;
@@ -189,6 +189,8 @@
   var HOVER_DELAY = 150;
 
   function hoverCard(state, layer, content) {
+    // Maps in other objects' pages show no hover cards (see render()).
+    if (state.embedded) { return; }
     var timer = null;
     var pending = null;
     function start(event) {
@@ -334,7 +336,8 @@
     // For declutter(): the label, and where it was moved to (null when not moved).
     layer.nbmLabelLayer = label;
     layer.nbmLabelMoved = function () { return offset.x || offset.y ? offset : null; };
-    peekLabel(layer, label);
+    // Maps in other objects' pages show nothing on hover (see render()).
+    if (!state.embedded) { peekLabel(layer, label); }
     followLayer(state, layer, label, function (element) {
       var text = element.firstChild;
       function place(o) { text.style.marginLeft = o.x + 'px'; text.style.marginTop = o.y + 'px'; }
@@ -2915,7 +2918,13 @@
     var state = {
       map: map, data: data, overlays: {}, markers: {}, shapes: {}, cards: {}, tool: null, bounds: bounds,
       baseLayers: baseLayers, baseLayer: null, edit: edit,
+      // A small map in another object's page (device, rack, site, location)
+      // shows nothing on hover: no cards, no tooltips, no hidden names.
+      // Clicks still open the objects.
+      embedded: embedded,
     };
+    // The health dot's tooltip too.
+    if (embedded) { data.markers.forEach(function (m) { if (m.health) { m.health = { color: m.health.color }; } }); }
     var names = Object.keys(baseLayers);
     if (names.length) {
       var saved = remembered('base-layer');
