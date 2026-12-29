@@ -6,8 +6,9 @@ New:
 
 - Each map can have a default view: which switches under **Show** are off
   when the map opens, for example to show only devices and areas. Set it
-  with **Save as Default** in the side panel, or under **Default View** in
-  the map form. **Reset to Default** goes back to it.
+  with **Save as Default** in the side panel while editing the map, or
+  under **Default View** in the map form. **Reset to Default** goes back
+  to it.
 - A **Names** switch in the side panel hides the names next to markers and
   areas.
 - A label moved by hand can be put back in its default position: select

@@ -107,7 +107,7 @@ class MapForm(RotationMixin, HiddenObjectMixin, NetBoxModelForm):
     hidden_parts = forms.MultipleChoiceField(
         label=_('Hidden when opened'), required=False, choices=HIDDEN_PART_CHOICES,
         help_text=_('These are hidden when the map opens, until a person changes the switches under Show on the '
-                    'map page. To hide device roles too, use Save as Default on the map page.'),
+                    'map page. To hide device roles too, edit the map and use Save as Default in the side panel.'),
     )
     comments = CommentField()
 

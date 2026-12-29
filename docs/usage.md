@@ -80,9 +80,9 @@ corner shows or hides it) has:
   **Names** hides the names next to markers and areas; rest the mouse on
   a marker to see its name. The switches are remembered in the browser
   for each map. Until you change one, the map opens with its default
-  view. **Reset to Default** goes back to it, and users who may change
-  the map can make the current switches the default for everyone with
-  **Save as Default**. The map form sets the same default under
+  view. **Reset to Default** goes back to it. While editing the map,
+  **Save as Default** makes the current switches the default for
+  everyone. The map form sets the same default under
   **Default View**, except for device roles. Map cards on other pages
   open with the same view.
 - **Maps:** submaps and the maps this one links to.
