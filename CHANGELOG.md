@@ -33,6 +33,12 @@ Changed:
 - A junction that no line runs through yet is drawn twice as large, so it
   is easier to see and click.
 
+Fixed:
+
+- Map cards on rack, device and other object pages no longer show a black
+  background in some Chrome and Edge setups. Their lines, areas and
+  circles are now drawn on a canvas.
+
 ## 0.2.0 (2026-12-22)
 
 New:
