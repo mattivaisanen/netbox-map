@@ -4,9 +4,12 @@ Everything is under **Maps** in the navigation bar.
 
 ## Viewing a map
 
-A map's page shows the map itself, at its start view or zoomed to fit
-everything on it. Drag to move around and scroll or use **+**/**−** to zoom.
-The button under them goes back to the start view.
+A map's page has two tabs. **Map** shows the map itself and its side
+panel, at its start view or zoomed to fit everything on it. **Objects**
+shows the map's details and lists its submaps, markers, overlays and
+shapes, each with a link to the full list. Drag to move around and scroll
+or use **+**/**−** to zoom. The button under them goes back to the start
+view.
 
 - Markers are colored by their object's status (the same colors as NetBox's
   status badges), unless the marker has a color of its own. Each shows its

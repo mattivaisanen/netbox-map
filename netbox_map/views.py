@@ -13,7 +13,7 @@ from django.views.generic import View
 from netbox.object_actions import AddObject, BulkDelete, BulkExport
 from netbox.views import generic
 from utilities.query import count_related
-from utilities.views import ConditionalLoginRequiredMixin, register_model_view
+from utilities.views import ConditionalLoginRequiredMixin, ViewTab, register_model_view
 
 from . import cards, edit_session, filtersets, forms, tables, thumbnails, viewer
 from .choices import BaseLayerChoices
@@ -82,8 +82,6 @@ class MapListView(VisibleRelationsMixin, generic.ObjectListView):
 @register_model_view(Map)
 class MapView(VisibleRelationsMixin, generic.ObjectView):
     queryset = Map.objects.select_related('scope_type')
-    # Rows shown in each list under the map; the rest are a link away.
-    PANEL_ROWS = 25
 
     def get(self, request, **kwargs):
         # "Edit map" opens ?edit=start: keep a copy of the map for Discard,
@@ -94,6 +92,38 @@ class MapView(VisibleRelationsMixin, generic.ObjectView):
                 edit_session.start(request, instance)
             return redirect(instance.get_absolute_url() + '?edit=1')
         return super().get(request, **kwargs)
+
+    def get_extra_context(self, request, instance):
+        """The map and its sidebar. The lists of its parts are on the Objects tab."""
+        # The map itself. ?edit=1 turns on the editor, ?marker=<id> zooms to one marker.
+        highlight = request.GET.get('marker')
+        data = viewer.map_data(instance, request, highlight=int(highlight) if str(highlight).isdecimal() else None)
+        can_edit = any(data['can'].values())
+        editing = can_edit and request.GET.get('edit') == '1'
+        # Discard needs a copy from when editing started; a page opened
+        # straight at ?edit=1 (bookmark, expired session) starts one now.
+        if editing and not edit_session.has_copy(request, instance):
+            edit_session.start(request, instance)
+        return {
+            'map_data': data,
+            'can_edit': can_edit,
+            'editing': editing,
+            'edit_changed': editing and edit_session.has_changes(request, instance),
+            'unplaced_markers': [marker for marker in data['markers'] if marker['x'] is None],
+        }
+
+
+@register_model_view(Map, 'objects')
+class MapObjectsView(VisibleRelationsMixin, generic.ObjectView):
+    """
+    Second tab of a map: its details and everything on it (submaps, markers,
+    overlays, shapes), so that the first tab holds only the map.
+    """
+    queryset = Map.objects.select_related('scope_type')
+    template_name = 'netbox_map/map_objects.html'
+    tab = ViewTab(label=_('Objects'), weight=500)
+    # Rows shown in each list; the rest are a link away.
+    PANEL_ROWS = 25
 
     def get_extra_context(self, request, instance):
         """The map's submaps and parts, each as a table with its own add button."""
@@ -129,23 +159,7 @@ class MapView(VisibleRelationsMixin, generic.ObjectView):
                     {f'{field}_id': instance.pk}
                 ),
             })
-        # The map itself. ?edit=1 turns on the editor, ?marker=<id> zooms to one marker.
-        highlight = request.GET.get('marker')
-        data = viewer.map_data(instance, request, highlight=int(highlight) if str(highlight).isdecimal() else None)
-        can_edit = any(data['can'].values())
-        editing = can_edit and request.GET.get('edit') == '1'
-        # Discard needs a copy from when editing started; a page opened
-        # straight at ?edit=1 (bookmark, expired session) starts one now.
-        if editing and not edit_session.has_copy(request, instance):
-            edit_session.start(request, instance)
-        return {
-            'panels': panels,
-            'map_data': data,
-            'can_edit': can_edit,
-            'editing': editing,
-            'edit_changed': editing and edit_session.has_changes(request, instance),
-            'unplaced_markers': [marker for marker in data['markers'] if marker['x'] is None],
-        }
+        return {'panels': panels}
 
 
 @register_model_view(Map, 'edit_end', path='edit-end')
