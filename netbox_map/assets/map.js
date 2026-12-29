@@ -124,12 +124,15 @@
     return L.divIcon({ className: 'nbm-handle nbm-handle-' + kind, iconSize: [14, 14], iconAnchor: [7, 7] });
   }
 
-  function markerPopup(marker, edit) {
+  // `moved`: the marker's name was dragged away from below it, so the
+  // editor offers to put it back (startEditor() handles the link).
+  function markerPopup(marker, edit, moved) {
     var html = '<strong>' + escapeHtml(marker.label) + '</strong>';
     if (marker.type) { html += '<br><span class="text-secondary">' + escapeHtml(marker.type) + '</span>'; }
     var links = [];
     if (marker.url) { links.push('<a href="' + marker.url + '">' + (marker.map_link ? t('Open map') : t('Open')) + '</a>'); }
     if (edit) { links.push('<a href="' + marker.edit_url + '">' + t('Edit') + '</a>'); }
+    if (edit && moved) { links.push('<a href="#" data-nbm-reset-label="m' + marker.id + '">' + t('Reset label position') + '</a>'); }
     if (links.length) { html += '<br>' + links.join(' · '); }
     return html;
   }
@@ -152,7 +155,10 @@
     if (marker.map_link && marker.url && !edit) {
       layer.on('click', function () { window.location.href = marker.url; });
     } else {
-      layer.bindPopup(markerPopup(marker, edit && data.can.change_marker));
+      // Built each time it opens: whether the name was moved can change while editing.
+      layer.bindPopup(function () {
+        return markerPopup(marker, edit && data.can.change_marker, !!(layer.nbmLabelMoved && layer.nbmLabelMoved()));
+      });
     }
     // Lines attached to the marker follow it (NetBox saves the same when the marker is saved).
     layer.on('drag', function () { followAnchor(state, 'm' + marker.id, layer.getLatLng()); });
@@ -338,9 +344,18 @@
     layer.nbmLabelMoved = function () { return offset.x || offset.y ? offset : null; };
     // Maps in other objects' pages show nothing on hover (see render()).
     if (!state.embedded) { peekLabel(layer, label); }
+    var text = null;  // the label's text element, new each time it is shown
+    function place(o) { if (text) { text.style.marginLeft = o.x + 'px'; text.style.marginTop = o.y + 'px'; } }
+    // Puts the name back below its pin (the popup's "Reset label position").
+    layer.nbmResetLabel = function () {
+      offset = L.point(0, 0);
+      place(offset);
+      marker.label_offset = null;
+      api('PATCH', state.data.api.markers + marker.id + '/', { label_offset: null }).catch(failed);
+      declutterSoon(state);
+    };
     followLayer(state, layer, label, function (element) {
-      var text = element.firstChild;
-      function place(o) { text.style.marginLeft = o.x + 'px'; text.style.marginTop = o.y + 'px'; }
+      text = element.firstChild;
       place(offset);
       declutterSoon(state);
       if (!movable) { return; }
@@ -380,6 +395,13 @@
       : (layer.getCenter ? layer.getCenter() : layer.getLatLng());
     var label = labelLayer(at, entry.label, 'nbm-area-label', movable);
     entry.labelLayer = label;
+    // Puts the label back in the middle of its shape (the popup's "Reset label position").
+    entry.resetLabel = function () {
+      shape.label_position = null;
+      label.setLatLng(layer.getCenter ? layer.getCenter() : layer.getLatLng());
+      api('PATCH', state.data.api.shapes + shape.id + '/', { label_position: null }).catch(failed);
+      declutterSoon(state);
+    };
     followLayer(state, layer, label, function (element) {
       declutterSoon(state);
       if (!movable) { return; }
@@ -2607,6 +2629,9 @@
   function remember(key, value) {
     try { window.localStorage.setItem('netbox-map.' + key, value); } catch (e) { /* not kept */ }
   }
+  function forget(key) {
+    try { window.localStorage.removeItem('netbox-map.' + key); } catch (e) { /* nothing kept */ }
+  }
 
   // Shows one background layer, hiding the one before.
   function setBaseLayer(state, name) {
@@ -2785,6 +2810,7 @@
     // The background the user last picked on a map, else the first one, so
     // the pictures look like the maps open.
     defaultColors = data.default_colors || {};
+    data.default_hidden = data.default_hidden || [];
     var layers = data.backgrounds || [];
     var saved = remembered('base-layer');
     var background = layers.filter(function (l) { return l.name === saved; })[0] || layers[0] || null;
@@ -3148,7 +3174,12 @@
           links.push('<a href="' + shape.edit_url + '">' + (shape.kind === 'line' ? t('Label, color, route') : t('Label, color, link')) + '</a>');
         }
         if (data.can.delete_shape) { links.push('<a href="#" data-nbm-delete-shape="' + shape.id + '">' + t('Delete') + '</a>'); }
-        layer.bindPopup(html + links.join(' · '));
+        // Built each time it opens: a label dragged while editing can be put back.
+        layer.bindPopup(function () {
+          var reset = data.can.change_shape && shape.label_position && entry.resetLabel
+            ? ['<a href="#" data-nbm-reset-label="s' + shape.id + '">' + t('Reset label position') + '</a>'] : [];
+          return html + links.concat(reset).join(' · ');
+        });
       } else if (shape.link_url) {
         // A shape linked to another map opens it, like a map marker.
         layer.on('click', function () { window.location.href = shape.link_url; });
@@ -3200,6 +3231,9 @@
     if (options.sidebar) {
       buildSidebar(state, options.sidebar);
       sidebarToggle(state, options.sidebar);
+    } else {
+      // Map cards on other pages open with the same view as the map page.
+      applyView(state, mapParts(state), shownView(state));
     }
 
     // Names under the markers. Added once the view is set: a label that is
@@ -3333,6 +3367,46 @@
     return list;
   }
 
+  // A device's role as a key in the list of what is off: 'role:<id>', or
+  // 'role:none' for devices whose role the user may not view.
+  function roleKey(part) { return 'role:' + (part.marker.role ? part.marker.role.id : 'none'); }
+
+  function viewKey(state) { return 'view.' + state.data.id; }
+
+  function sameKeys(a, b) {
+    return a.length === b.length && a.every(function (key) { return b.indexOf(key) >= 0; });
+  }
+
+  // What is off when the map opens: this browser's own choice for this map
+  // if the person changed a switch here, otherwise the map's default
+  // (Map.default_hidden). Before maps had a default, the choice was kept
+  // once for all maps; a map without a default still starts from that.
+  function shownView(state) {
+    try {
+      var own = JSON.parse(remembered(viewKey(state)));
+      if (Array.isArray(own)) { return own; }
+    } catch (e) { /* not kept or unreadable: use the default */ }
+    if (state.data.default_hidden.length) { return state.data.default_hidden.slice(); }
+    var old = (remembered('hidden') || '').split(',').filter(Boolean);
+    (remembered('hidden-roles') || '').split(',').filter(Boolean).forEach(function (role) { old.push('role:' + role); });
+    return old;
+  }
+
+  // Shows and hides the parts of the map for a list of what is off.
+  function applyView(state, parts, hiddenKeys) {
+    var map = state.map;
+    parts.forEach(function (part) {
+      var show = hiddenKeys.indexOf(part.category) < 0 &&
+        !(part.category === 'device' && hiddenKeys.indexOf(roleKey(part)) >= 0);
+      if (show && !map.hasLayer(part.layer)) { part.layer.addTo(map); }
+      if (!show && map.hasLayer(part.layer)) { map.removeLayer(part.layer); }
+    });
+    // Names are hidden by CSS (map.css), so declutter keeps their places.
+    L.DomUtil[hiddenKeys.indexOf('names') >= 0 ? 'addClass' : 'removeClass'](map.getContainer(), 'nbm-names-off');
+    // A hidden area no longer covers lines: draw them again.
+    drawAllLines(state);
+  }
+
   function buildSidebar(state, aside) {
     var data = state.data;
     var map = state.map;
@@ -3372,45 +3446,83 @@
       });
     }
 
-    // Filters: one switch per kind of thing on the map, remembered in the browser.
+    // Filters: one switch per kind of thing on the map, plus device roles
+    // and names. What is off is one list of keys (see shownView), kept per
+    // map in the browser; until a person changes a switch, the map's own
+    // default applies.
     var parts = mapParts(state);
-    var hidden = (remembered('hidden') || '').split(',').filter(Boolean);
-    // Device roles switched off, by role ID ('none': devices whose role is not shown).
-    var hiddenRoles = (remembered('hidden-roles') || '').split(',').filter(Boolean);
-    function roleKey(part) { return part.marker.role ? String(part.marker.role.id) : 'none'; }
+    var hiddenKeys = shownView(state);
+    var boxes = {};      // switch per key, to set them all on Reset to Default
+    var roleRows = null; // role switches, hidden with the Devices switch
+    function isOff(key) { return hiddenKeys.indexOf(key) >= 0; }
     function apply() {
-      parts.forEach(function (part) {
-        var show = hidden.indexOf(part.category) < 0 &&
-          !(part.category === 'device' && hiddenRoles.indexOf(roleKey(part)) >= 0);
-        if (show && !map.hasLayer(part.layer)) { part.layer.addTo(map); }
-        if (!show && map.hasLayer(part.layer)) { map.removeLayer(part.layer); }
-      });
-      // A hidden area no longer covers lines: draw them again.
-      drawAllLines(state);
+      applyView(state, parts, hiddenKeys);
+      Object.keys(boxes).forEach(function (key) { boxes[key].checked = !isOff(key); });
+      if (roleRows) { roleRows.classList.toggle('d-none', isOff('device')); }
+      var changed = !sameKeys(hiddenKeys, state.data.default_hidden);
+      resetButton.classList.toggle('d-none', !changed);
+      if (saveButton) { saveButton.classList.toggle('d-none', !changed); }
     }
-    var present = CATEGORIES.filter(function (c) { return parts.some(function (p) { return p.category === c.key; }); });
-    if (present.length) {
-      var show = sidebarSection(aside, t('Show'));
-      present.forEach(function (category) {
-        var count = parts.filter(function (p) { return p.category === category.key; }).length;
-        var row = L.DomUtil.create('label', 'form-check form-switch mb-1', show);
-        row.innerHTML = '<input class="form-check-input" type="checkbox"> <span class="form-check-label">' +
-          '<i class="mdi mdi-' + category.icon + '"></i> ' + category.text + ' <span class="text-secondary">' + count + '</span></span>';
-        var box = row.querySelector('input');
-        box.checked = hidden.indexOf(category.key) < 0;
-        L.DomEvent.on(box, 'change', function () {
-          hidden = hidden.filter(function (key) { return key !== category.key; });
-          if (!box.checked) { hidden.push(category.key); }
-          remember('hidden', hidden.join(','));
-          if (roleRows) { roleRows.classList.toggle('d-none', !box.checked); }
-          apply();
-        });
-        // Role switches sit under the Devices switch and hide with it.
-        var roleRows = category.key === 'device' ? roleSwitches(show) : null;
-        if (roleRows) { roleRows.classList.toggle('d-none', !box.checked); }
-      });
+    function setOff(key, off) {
+      hiddenKeys = hiddenKeys.filter(function (k) { return k !== key; });
+      if (off) { hiddenKeys.push(key); }
+      remember(viewKey(state), JSON.stringify(hiddenKeys));
       apply();
     }
+    function addSwitch(container, key, html) {
+      var row = L.DomUtil.create('label', 'form-check form-switch mb-1', container);
+      var box = L.DomUtil.create('input', 'form-check-input', row);
+      box.type = 'checkbox';
+      var text = L.DomUtil.create('span', 'form-check-label', row);
+      if (typeof html === 'string') { text.innerHTML = html; } else { html(text); }
+      L.DomEvent.on(box, 'change', function () { setOff(key, !box.checked); });
+      boxes[key] = box;
+      return row;
+    }
+    var present = CATEGORIES.filter(function (c) { return parts.some(function (p) { return p.category === c.key; }); });
+    var named = parts.some(function (p) { return p.marker || (p.entry && p.entry.label); });
+    var show = sidebarSection(aside, t('Show'));
+    present.forEach(function (category) {
+      var count = parts.filter(function (p) { return p.category === category.key; }).length;
+      addSwitch(show, category.key, '<i class="mdi mdi-' + category.icon + '"></i> ' + category.text +
+        ' <span class="text-secondary">' + count + '</span>');
+      // Role switches sit under the Devices switch and hide with it.
+      if (category.key === 'device') { roleRows = roleSwitches(show); }
+    });
+    // The names next to markers and areas. Pointing at a pin still shows its name.
+    if (named) { addSwitch(show, 'names', '<i class="mdi mdi-format-text"></i> ' + t('Names')); }
+    if (!present.length && !named) { show.remove(); }
+
+    // Back to the map's default, and, for those who may change the map,
+    // saving the switches as the default for everyone.
+    var actions = L.DomUtil.create('div', 'btn-list mt-2', show);
+    var resetButton = L.DomUtil.create('button', 'btn btn-sm btn-outline-secondary', actions);
+    resetButton.type = 'button';
+    resetButton.textContent = t('Reset to Default');
+    resetButton.title = t('Show what this map shows when it opens');
+    L.DomEvent.on(resetButton, 'click', function () {
+      hiddenKeys = state.data.default_hidden.slice();
+      forget(viewKey(state));
+      apply();
+    });
+    var saveButton = null;
+    if (state.data.can.change_map) {
+      saveButton = L.DomUtil.create('button', 'btn btn-sm btn-outline-primary', actions);
+      saveButton.type = 'button';
+      saveButton.textContent = t('Save as Default');
+      saveButton.title = t('Open this map with these switches for everyone');
+      L.DomEvent.on(saveButton, 'click', function () {
+        var keys = hiddenKeys.slice();
+        saveButton.disabled = true;
+        api('PATCH', state.data.api.map, { default_hidden: keys }).then(function () {
+          state.data.default_hidden = keys;
+          // Matches the default now, so later changes to it reach this browser too.
+          forget(viewKey(state));
+          apply();
+        }, failed).then(function () { saveButton.disabled = false; });
+      });
+    }
+    apply();
 
     // One switch per device role under the Devices switch, when the devices
     // on the map have more than one role.
@@ -3431,25 +3543,16 @@
       });
       var rows = L.DomUtil.create('div', 'nbm-role-filter', container);
       list.forEach(function (entry) {
-        var row = L.DomUtil.create('label', 'form-check form-switch mb-1', rows);
-        var box = L.DomUtil.create('input', 'form-check-input', row);
-        box.type = 'checkbox';
-        box.checked = hiddenRoles.indexOf(entry.key) < 0;
-        var text = L.DomUtil.create('span', 'form-check-label', row);
-        // The dot shows the role's own color, chosen by the user in NetBox.
-        var dot = L.DomUtil.create('span', 'nbm-dot me-1', text);
-        if (entry.role && entry.role.color) { dot.style.backgroundColor = entry.role.color; } else { dot.classList.add('text-bg-secondary'); }
-        // The role's icon on the map (role_icons.py), so that a wrong guess is easy to spot.
-        if (entry.role && entry.role.icon) {
-          L.DomUtil.create('i', 'mdi mdi-' + entry.role.icon + ' text-secondary me-1', text).setAttribute('aria-hidden', 'true');
-        }
-        text.appendChild(document.createTextNode(entry.role ? entry.role.name : t('Other roles')));
-        L.DomUtil.create('span', 'text-secondary ms-1', text).textContent = entry.count;
-        L.DomEvent.on(box, 'change', function () {
-          hiddenRoles = hiddenRoles.filter(function (key) { return key !== entry.key; });
-          if (!box.checked) { hiddenRoles.push(entry.key); }
-          remember('hidden-roles', hiddenRoles.join(','));
-          apply();
+        addSwitch(rows, entry.key, function (text) {
+          // The dot shows the role's own color, chosen by the user in NetBox.
+          var dot = L.DomUtil.create('span', 'nbm-dot me-1', text);
+          if (entry.role && entry.role.color) { dot.style.backgroundColor = entry.role.color; } else { dot.classList.add('text-bg-secondary'); }
+          // The role's icon on the map (role_icons.py), so that a wrong guess is easy to spot.
+          if (entry.role && entry.role.icon) {
+            L.DomUtil.create('i', 'mdi mdi-' + entry.role.icon + ' text-secondary me-1', text).setAttribute('aria-hidden', 'true');
+          }
+          text.appendChild(document.createTextNode(entry.role ? entry.role.name : t('Other roles')));
+          L.DomUtil.create('span', 'text-secondary ms-1', text).textContent = entry.count;
         });
       });
       return rows;
@@ -3565,8 +3668,20 @@
     function say(text) { if (hint) { hint.textContent = text || ''; } }
     function reload() { window.location.reload(); }
 
-    // Delete and reshape links in shape popups.
+    // Delete and reshape links in shape popups, and "Reset label position"
+    // in marker and shape popups ('m' or 's' and the id).
     map.on('popupopen', function (event) {
+      var reset = event.popup.getElement().querySelector('[data-nbm-reset-label]');
+      if (reset) {
+        reset.addEventListener('click', function (click) {
+          click.preventDefault();
+          map.closePopup();
+          var key = reset.getAttribute('data-nbm-reset-label');
+          var id = key.slice(1);
+          if (key[0] === 'm' && state.markers[id]) { state.markers[id].nbmResetLabel(); }
+          if (key[0] === 's' && state.shapes[id]) { state.shapes[id].resetLabel(); }
+        });
+      }
       var reshape = event.popup.getElement().querySelector('[data-nbm-reshape]');
       if (reshape) {
         reshape.addEventListener('click', function (click) {

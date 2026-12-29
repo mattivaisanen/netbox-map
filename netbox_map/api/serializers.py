@@ -52,8 +52,8 @@ class MapSerializer(VisibleObjectMixin, NetBoxModelSerializer):
         model = Map
         fields = (
             'id', 'url', 'display_url', 'display', 'name', 'parent', 'base_layer', 'scope_type', 'scope_id', 'scope',
-            'default_x', 'default_y', 'default_zoom', 'rotation', 'layer_offsets', 'hidden_suggestions', 'description',
-            'comments', 'tags',
+            'default_x', 'default_y', 'default_zoom', 'rotation', 'layer_offsets', 'hidden_suggestions',
+            'default_hidden', 'description', 'comments', 'tags',
             'custom_fields', 'created',
             'last_updated',
         )
