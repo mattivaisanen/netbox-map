@@ -7,7 +7,7 @@
 .nbm-scale { display: block; position: relative; width: 30px; height: 30px; transform-origin: 0 0;
   transform: scale(var(--nbm-scale, 1)); }
 .nbm-pin { display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%;
-  border: 2px solid var(--tblr-white); box-shadow: 0 1px 4px color-mix(in srgb, var(--tblr-black) 45%, transparent); font-size: 16px; line-height: 1; }
+  border: 2px solid var(--tblr-white); box-shadow: 0 1px 4px color-mix(in srgb, var(--tblr-black) 45%, transparent); font-size: 18px; line-height: 1; }
 /* Racks are squares; links to other maps are diamonds. */
 .nbm-pin-square { border-radius: 3px; }
 .nbm-pin-link { border-radius: 4px; transform: rotate(45deg); width: 26px; height: 26px; margin: 2px; }

@@ -15,9 +15,14 @@ New:
 - The side panel of a map has a switch per device role under **Devices**,
   to show only the devices of some roles. The choice is remembered in the
   browser.
+- Device markers show an icon for their device role, such as a camera,
+  printer, switch, server or firewall. The icon is found from words in the
+  role's name; the new setting `role_icons` sets it for other roles.
 
 Changed:
 
+- Icons on light-colored markers, such as yellow ones, are dark so that
+  they stay readable.
 - A map's page has two tabs: **Map** holds only the map and its side
   panel, and **Objects** holds the map's details and the lists of its
   submaps, markers, overlays and shapes.
