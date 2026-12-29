@@ -52,6 +52,7 @@ TEXTS = (
     gettext_noop('Not assigned to a location.'),
     gettext_noop('Background'),
     gettext_noop('Show'),
+    gettext_noop('Other roles'),
     gettext_noop('Maps'),
     gettext_noop('Cables and circuits'),
     gettext_noop('Filter'),

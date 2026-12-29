@@ -9,7 +9,7 @@ from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from dcim.models import Cable, CableBundle, Device, FrontPort, Interface, Rack, RearPort
+from dcim.models import Cable, CableBundle, Device, DeviceRole, FrontPort, Interface, Rack, RearPort
 from netbox.plugins import get_plugin_config
 from wireless.models import WirelessLink
 
@@ -316,6 +316,17 @@ class HiddenObjectTests(TestCase):
         self.assertNotContains(response, 'hidden-device')
         self.marker.refresh_from_db()
         self.assertEqual((self.marker.x, self.marker.object), (5, self.device))
+
+    def test_device_role_needs_view_permission(self):
+        grant(self.user, ['view'], Device)
+        self.client.force_login(type(self.user).objects.get(pk=self.user.pk))
+        role = self.client.get(self.map.get_absolute_url()).context['map_data']['markers'][0]['role']
+        self.assertIsNone(role)
+        # With permission to view roles, the role filter gets the role.
+        grant(self.user, ['view'], DeviceRole)
+        self.client.force_login(type(self.user).objects.get(pk=self.user.pk))
+        role = self.client.get(self.map.get_absolute_url()).context['map_data']['markers'][0]['role']
+        self.assertEqual(role['name'], 'Router')
 
     def test_hidden_maps_are_left_out(self):
         secret = make_map('Secret plan')

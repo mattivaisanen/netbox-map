@@ -12,6 +12,9 @@ New:
   is taken, and is hidden when there is no room; rest the mouse on the
   marker to see it. An area's label moves up or down inside the area when
   markers are in the way. Labels moved by hand stay where they were put.
+- The side panel of a map has a switch per device role under **Devices**,
+  to show only the devices of some roles. The choice is remembered in the
+  browser.
 
 Changed:
 

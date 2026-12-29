@@ -3042,9 +3042,13 @@
     // Filters: one switch per kind of thing on the map, remembered in the browser.
     var parts = mapParts(state);
     var hidden = (remembered('hidden') || '').split(',').filter(Boolean);
+    // Device roles switched off, by role ID ('none': devices whose role is not shown).
+    var hiddenRoles = (remembered('hidden-roles') || '').split(',').filter(Boolean);
+    function roleKey(part) { return part.marker.role ? String(part.marker.role.id) : 'none'; }
     function apply() {
       parts.forEach(function (part) {
-        var show = hidden.indexOf(part.category) < 0;
+        var show = hidden.indexOf(part.category) < 0 &&
+          !(part.category === 'device' && hiddenRoles.indexOf(roleKey(part)) >= 0);
         if (show && !map.hasLayer(part.layer)) { part.layer.addTo(map); }
         if (!show && map.hasLayer(part.layer)) { map.removeLayer(part.layer); }
       });
@@ -3065,10 +3069,53 @@
           hidden = hidden.filter(function (key) { return key !== category.key; });
           if (!box.checked) { hidden.push(category.key); }
           remember('hidden', hidden.join(','));
+          if (roleRows) { roleRows.classList.toggle('d-none', !box.checked); }
+          apply();
+        });
+        // Role switches sit under the Devices switch and hide with it.
+        var roleRows = category.key === 'device' ? roleSwitches(show) : null;
+        if (roleRows) { roleRows.classList.toggle('d-none', !box.checked); }
+      });
+      apply();
+    }
+
+    // One switch per device role under the Devices switch, when the devices
+    // on the map have more than one role.
+    function roleSwitches(container) {
+      var roles = {};
+      parts.forEach(function (part) {
+        if (part.category !== 'device') { return; }
+        var key = roleKey(part);
+        if (!roles[key]) { roles[key] = { key: key, role: part.marker.role, count: 0 }; }
+        roles[key].count += 1;
+      });
+      var list = Object.keys(roles).map(function (key) { return roles[key]; });
+      if (list.length < 2) { return null; }
+      // By name, with devices whose role is not shown last.
+      list.sort(function (a, b) {
+        if (!a.role || !b.role) { return a.role ? -1 : 1; }
+        return a.role.name.localeCompare(b.role.name);
+      });
+      var rows = L.DomUtil.create('div', 'nbm-role-filter', container);
+      list.forEach(function (entry) {
+        var row = L.DomUtil.create('label', 'form-check form-switch mb-1', rows);
+        var box = L.DomUtil.create('input', 'form-check-input', row);
+        box.type = 'checkbox';
+        box.checked = hiddenRoles.indexOf(entry.key) < 0;
+        var text = L.DomUtil.create('span', 'form-check-label', row);
+        // The dot shows the role's own color, chosen by the user in NetBox.
+        var dot = L.DomUtil.create('span', 'nbm-dot me-1', text);
+        if (entry.role && entry.role.color) { dot.style.backgroundColor = entry.role.color; } else { dot.classList.add('text-bg-secondary'); }
+        text.appendChild(document.createTextNode(entry.role ? entry.role.name : t('Other roles')));
+        L.DomUtil.create('span', 'text-secondary ms-1', text).textContent = entry.count;
+        L.DomEvent.on(box, 'change', function () {
+          hiddenRoles = hiddenRoles.filter(function (key) { return key !== entry.key; });
+          if (!box.checked) { hiddenRoles.push(entry.key); }
+          remember('hidden-roles', hiddenRoles.join(','));
           apply();
         });
       });
-      apply();
+      return rows;
     }
 
     // Zooms to a marker or a line and selects it, showing it first if it
