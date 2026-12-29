@@ -92,7 +92,9 @@
       : '';
     return L.divIcon({
       className: 'nbm-marker',
-      html: '<span class="' + classes + '"' + style + '><i class="mdi mdi-' + escapeHtml(marker.icon) + '"></i></span>' + dot,
+      // The outer span is what crowding shrinks (applyScale), pin and dot together.
+      html: '<span class="nbm-scale"><span class="' + classes + '"' + style + '><i class="mdi mdi-' + escapeHtml(marker.icon) +
+        '"></i></span>' + dot + '</span>',
       iconSize: [30, 30],
       iconAnchor: [15, 15],
       tooltipAnchor: [0, 13],
@@ -139,7 +141,12 @@
     layer.on('drag', function () { followAnchor(state, 'm' + marker.id, layer.getLatLng()); });
     layer.on('dragend', function () {
       api('PATCH', data.api.markers + marker.id + '/', fromLatLng(layer.getLatLng())).catch(failed);
+      declutterSoon(state);
     });
+    // Shown again (sidebar switches) with a new element: give it its size back,
+    // and look again at what is crowded.
+    layer.on('add', function () { applyScale(layer); declutterSoon(state); });
+    layer.on('remove', function () { declutterSoon(state); });
     // Objects show their card (with the description), labels their
     // description, if they have one.
     var url = marker.object && cardUrl(state, 'marker', marker.id);
@@ -151,7 +158,7 @@
     }
     state.markers[marker.id] = layer;
     state.bounds.extend(layer.getLatLng());
-    if (state.ready) { addLabel(state, layer); }
+    if (state.ready) { addLabel(state, layer); declutterSoon(state); }
     return layer;
   }
 
@@ -269,12 +276,13 @@
   }
 
   // Shows `label` while `layer` is on the map (the sidebar's switches hide
-  // and show layers), and calls ready(element) the first time it is shown.
+  // and show layers), and calls ready(element) for each new element:
+  // Leaflet makes a new one each time the label is added again.
   function followLayer(state, layer, label, ready) {
     var element = null;
     function show() {
       label.addTo(state.map);
-      if (!element) {
+      if (element !== label.getElement()) {
         element = label.getElement();
         if (ready) { ready(element); }
       }
@@ -293,10 +301,15 @@
     // The name goes with the marker when it is dragged.
     layer.on('move', function (event) { label.setLatLng(event.latlng); });
     var offset = L.point(marker.label_offset || [0, 0]);
+    // For declutter(): the label, and where it was moved to (null when not moved).
+    layer.nbmLabelLayer = label;
+    layer.nbmLabelMoved = function () { return offset.x || offset.y ? offset : null; };
+    peekLabel(layer, label);
     followLayer(state, layer, label, function (element) {
       var text = element.firstChild;
       function place(o) { text.style.marginLeft = o.x + 'px'; text.style.marginTop = o.y + 'px'; }
       place(offset);
+      declutterSoon(state);
       if (!movable) { return; }
       var from = null;
       draggableLabel(state, element, {
@@ -305,6 +318,7 @@
         done: function () {
           marker.label_offset = [Math.round(offset.x), Math.round(offset.y)];
           api('PATCH', state.data.api.markers + marker.id + '/', { label_offset: marker.label_offset }).catch(failed);
+          declutterSoon(state);
         },
       });
     });
@@ -322,19 +336,224 @@
       ? toLatLng(shape.label_position[0], shape.label_position[1])
       : (layer.getCenter ? layer.getCenter() : layer.getLatLng());
     var label = labelLayer(at, entry.label, 'nbm-area-label', movable);
+    entry.labelLayer = label;
     followLayer(state, layer, label, function (element) {
+      declutterSoon(state);
       if (!movable) { return; }
       var from = null;
       draggableLabel(state, element, {
-        start: function () { from = map.latLngToContainerPoint(label.getLatLng()); },
+        start: function () {
+          // Starts from where it is seen: declutter may have moved the text off its point.
+          var text = element.firstChild;
+          from = map.latLngToContainerPoint(label.getLatLng()).add([0, parseFloat(text.style.marginTop) || 0]);
+          text.style.marginTop = '0px';
+        },
         move: function (dx, dy) { label.setLatLng(map.containerPointToLatLng(from.add([dx, dy]))); },
         done: function () {
           var position = fromLatLng(label.getLatLng());
           shape.label_position = [position.x, position.y];
           api('PATCH', state.data.api.shapes + shape.id + '/', { label_position: shape.label_position }).catch(failed);
+          declutterSoon(state);
         },
       });
     });
+  }
+
+  //
+  // Crowding: pins close together on the screen are drawn smaller, and
+  // names that would cover another name or a pin move beside their pin or
+  // are hidden until the mouse rests on the pin.
+  //
+
+  var PIN_SIZE = 30;     // .nbm-pin in map.css
+  var PIN_GAP = 4;       // space wanted between two pins
+  var MIN_SCALE = 0.5;   // pins never get smaller than half
+  var LABEL_GAP = 4;     // between a pin's edge and its name (.nbm-label in map.css)
+
+  // Gives a marker's element its crowding size: the box Leaflet sizes
+  // (and the mouse hits) and the pin drawn in it. Leaflet resets the box
+  // with each new icon, so this runs again after setIcon and on add.
+  function applyScale(layer) {
+    var element = layer.getElement();
+    if (!element) { return; }
+    var scale = layer.nbmScale || 1;
+    var size = PIN_SIZE * scale;
+    element.style.width = element.style.height = size + 'px';
+    element.style.marginLeft = element.style.marginTop = -size / 2 + 'px';
+    element.style.setProperty('--nbm-scale', scale);
+  }
+
+  // Boxes on the screen, in buckets, to find the ones that overlap quickly.
+  function BoxGrid() { this.cells = {}; }
+  BoxGrid.CELL = 64;
+  BoxGrid.prototype.each = function (box, callback) {
+    var c = BoxGrid.CELL;
+    for (var x = Math.floor(box.x1 / c); x <= Math.floor(box.x2 / c); x++) {
+      for (var y = Math.floor(box.y1 / c); y <= Math.floor(box.y2 / c); y++) {
+        if (callback(x + ',' + y) === false) { return false; }
+      }
+    }
+    return true;
+  };
+  BoxGrid.prototype.add = function (box) {
+    var cells = this.cells;
+    this.each(box, function (key) { (cells[key] = cells[key] || []).push(box); });
+  };
+  BoxGrid.prototype.free = function (box) {
+    var cells = this.cells;
+    return this.each(box, function (key) {
+      return !(cells[key] || []).some(function (o) {
+        return o.owner !== box.owner && box.x1 < o.x2 && o.x1 < box.x2 && box.y1 < o.y2 && o.y1 < box.y2;
+      });
+    });
+  };
+
+  // Where a marker's name can go, best first: below the pin (as it is by
+  // default), above, right, left. `r` is half the pin's size, (w, h) the
+  // name's size. Each gives the box around the pin's middle.
+  var LABEL_PLACES = [
+    { name: 'below', box: function (r, w, h) { return [-w / 2, r + LABEL_GAP, w / 2, r + LABEL_GAP + h]; } },
+    { name: 'above', box: function (r, w, h) { return [-w / 2, -r - LABEL_GAP - h, w / 2, -r - LABEL_GAP]; } },
+    { name: 'right', box: function (r, w, h) { return [r + LABEL_GAP, -h / 2, r + LABEL_GAP + w, h / 2]; } },
+    { name: 'left', box: function (r, w, h) { return [-r - LABEL_GAP - w, -h / 2, -r - LABEL_GAP, h / 2]; } },
+  ];
+
+  function declutterSoon(state) {
+    if (!state.ready || state.declutterPending) { return; }
+    state.declutterPending = true;
+    L.Util.requestAnimFrame(function () {
+      state.declutterPending = false;
+      declutter(state);
+    });
+  }
+
+  function declutter(state) {
+    var map = state.map;
+    var selected = state.selected && state.selected.layer;
+    var pins = [];
+    Object.keys(state.markers).forEach(function (id) {
+      var layer = state.markers[id];
+      if (map.hasLayer(layer)) { pins.push({ layer: layer, at: map.latLngToLayerPoint(layer.getLatLng()) }); }
+    });
+
+    // 1. Pin sizes: each pin shrinks until it clears its nearest neighbour,
+    // down to MIN_SCALE. In steps of 0.05, so small moves change nothing.
+    var room = PIN_SIZE + PIN_GAP;
+    var near = new BoxGrid();
+    pins.forEach(function (pin) { near.add({ x1: pin.at.x, y1: pin.at.y, x2: pin.at.x, y2: pin.at.y, pin: pin }); });
+    pins.forEach(function (pin) {
+      var nearest = room;
+      var area = { x1: pin.at.x - room, y1: pin.at.y - room, x2: pin.at.x + room, y2: pin.at.y + room };
+      near.each(area, function (key) {
+        (near.cells[key] || []).forEach(function (o) {
+          if (o.pin !== pin) { nearest = Math.min(nearest, pin.at.distanceTo(o.pin.at)); }
+        });
+      });
+      var scale = Math.max(MIN_SCALE, Math.floor(nearest / room * 20) / 20);
+      // The picked marker stays full size, on top of the others.
+      pin.scale = pin.layer === selected ? 1 : scale;
+      if (pin.scale !== (pin.layer.nbmScale || 1)) {
+        pin.layer.nbmScale = pin.scale;
+        applyScale(pin.layer);
+      }
+    });
+
+    // 2. Names. Pins and area labels stay where they are; marker names
+    // find a free place around their pin.
+    var taken = new BoxGrid();
+    pins.forEach(function (pin) {
+      var r = PIN_SIZE * pin.scale / 2;
+      taken.add({ x1: pin.at.x - r, y1: pin.at.y - r, x2: pin.at.x + r, y2: pin.at.y + r, owner: pin.layer });
+    });
+    var labels = [];
+    Object.keys(state.shapes).forEach(function (id) {
+      var entry = state.shapes[id];
+      if (entry.labelLayer && map.hasLayer(entry.labelLayer)) {
+        labels.push({ label: entry.labelLayer, area: entry });
+      }
+    });
+    pins.forEach(function (pin) {
+      var label = pin.layer.nbmLabelLayer;
+      if (label && map.hasLayer(label)) { labels.push({ label: label, pin: pin }); }
+    });
+    // Sizes are read all at once (one layout), and kept: a name doesn't change.
+    labels.forEach(function (entry) {
+      var text = entry.label.getElement().firstChild;
+      entry.text = text;
+      if (!entry.label.nbmSize || !entry.label.nbmSize.w) {
+        entry.label.nbmSize = { w: text.offsetWidth, h: text.offsetHeight };
+      }
+    });
+    // Area labels first, always shown; then the picked marker's name, names
+    // moved by hand, and the names of the least crowded pins.
+    function rank(entry) {
+      if (entry.area) { return 0; }
+      if (entry.pin.layer === selected) { return 1; }
+      if (entry.pin.layer.nbmLabelMoved()) { return 2; }
+      return 3 + (1 - entry.pin.scale);
+    }
+    labels.sort(function (a, b) { return rank(a) - rank(b); });
+    labels.forEach(function (entry) {
+      var size = entry.label.nbmSize;
+      var at = map.latLngToLayerPoint(entry.label.getLatLng());
+      function boxAt(b) { return { x1: at.x + b[0], y1: at.y + b[1], x2: at.x + b[2], y2: at.y + b[3], owner: entry.pin && entry.pin.layer }; }
+      var place = null;
+      var box = null;
+      if (entry.area) {
+        // In its middle; a label not placed by hand moves up or down,
+        // inside its area, when pins are in the way. Always shown.
+        var shift = 0;
+        var middle = [-size.w / 2, -size.h / 2, size.w / 2, size.h / 2];
+        if (!entry.area.data.label_position && entry.area.layer.getBounds) {
+          var bounds = entry.area.layer.getBounds();
+          var top = map.latLngToLayerPoint(bounds.getNorthWest()).y;
+          var bottom = map.latLngToLayerPoint(bounds.getSouthEast()).y;
+          var step = size.h + LABEL_GAP;
+          [0, -1, 1, -2, 2, -3, 3].some(function (n) {
+            var b = boxAt([middle[0], middle[1] + n * step, middle[2], middle[3] + n * step]);
+            if (b.y1 < Math.min(top, bottom) || b.y2 > Math.max(top, bottom) || !taken.free(b)) { return false; }
+            shift = n * step;
+            return true;
+          });
+        }
+        entry.text.style.marginTop = shift + 'px';
+        box = boxAt([middle[0], middle[1] + shift, middle[2], middle[3] + shift]);
+      } else {
+        var r = PIN_SIZE * entry.pin.scale / 2;
+        var moved = entry.pin.layer.nbmLabelMoved();
+        entry.label.getElement().style.setProperty('--nbm-scale', entry.pin.scale);
+        if (moved) {
+          // Moved by hand: kept where it was put, below plus the offset.
+          var b = LABEL_PLACES[0].box(r, size.w, size.h);
+          box = boxAt([b[0] + moved.x, b[1] + moved.y, b[2] + moved.x, b[3] + moved.y]);
+          place = 'below';
+        } else {
+          for (var i = 0; i < LABEL_PLACES.length && !place; i++) {
+            var candidate = boxAt(LABEL_PLACES[i].box(r, size.w, size.h));
+            if (taken.free(candidate)) { place = LABEL_PLACES[i].name; box = candidate; }
+          }
+        }
+        LABEL_PLACES.forEach(function (p) { L.DomUtil.removeClass(entry.text, 'nbm-label-' + p.name); });
+        L.DomUtil.addClass(entry.text, 'nbm-label-' + (place || 'below'));
+        // No free place: hidden, shown while the mouse is on the pin (peekLabel).
+        (place ? L.DomUtil.removeClass : L.DomUtil.addClass)(entry.text, 'nbm-label-hidden');
+      }
+      if (box) { taken.add(box); }
+    });
+  }
+
+  // A name hidden by declutter is shown while the mouse is on its pin or
+  // on the name itself (so it can still be dragged in the editor).
+  function peekLabel(layer, label) {
+    function text() { var element = label.getElement(); return element && element.firstChild; }
+    function show() { if (text()) { L.DomUtil.addClass(text(), 'nbm-label-peek'); } }
+    function hide() { if (text()) { L.DomUtil.removeClass(text(), 'nbm-label-peek'); } }
+    layer.on('mouseover', show);
+    layer.on('mouseout', function (event) {
+      var to = event.originalEvent && event.originalEvent.relatedTarget;
+      if (!(to && label.getElement() && label.getElement().contains(to))) { hide(); }
+    });
+    label.on('add', function () { L.DomEvent.on(label.getElement(), 'mouseleave', hide); });
   }
 
   // Lets a label's element be dragged with the mouse. handlers.start() is
@@ -1890,13 +2109,17 @@
     if (old && old.marker) {
       old.layer.setIcon(markerIcon(old.marker, false));
       old.layer.setZIndexOffset(0);
+      applyScale(old.layer);
     }
     state.selected = part;
     if (part && part.marker) {
       part.layer.setIcon(markerIcon(part.marker, true));
       part.layer.setZIndexOffset(1000);
+      applyScale(part.layer);
     }
     drawSelection(state);
+    // The picked marker is drawn at full size, and its name comes first.
+    declutterSoon(state);
   }
 
   // Draws (again) the stripes on the selected line or area: a dark casing
@@ -2669,6 +2892,10 @@
       if (state.shapes[id].label) { addAreaLabel(state, state.shapes[id]); }
     });
     state.ready = true;
+    // Crowded pins shrink and names move aside (declutter). Distances on
+    // the screen only change with the zoom, not when the map is moved.
+    map.on('zoomend', function () { declutterSoon(state); });
+    declutter(state);
 
     // The element may have been sized after the map started (cards, tabs).
     setTimeout(function () { map.invalidateSize(); }, 0);

@@ -20,6 +20,10 @@ The button under them goes back to the start view.
   devices in it. A cable's card is titled with both its ends (device and
   port), its label under them. Which details show is set in the
   [configuration](configuration.md).
+- Markers close together are drawn smaller so they don't cover each
+  other, and names move beside their marker when they would cover another
+  name or marker. A name with no room is hidden until the mouse rests on
+  its marker. Zoom in to see everything at full size.
 - Click a marker for a link to its object. A diamond marker, or an area
   that opens a map, takes you to that map.
 - Cable routes are thick lines in their own color when they have been
