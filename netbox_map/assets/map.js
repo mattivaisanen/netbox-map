@@ -914,6 +914,80 @@
     },
   });
 
+  // Lines, areas and circles of a map card on another object's page are
+  // drawn on canvases instead of SVG. In some Chrome and Edge setups the
+  // SVG layer over the background was painted solid black, hiding the
+  // tiles or image under it (markers above it still showed).
+  //
+  // Colors given as CSS (var(--tblr-...), or a class with a color in
+  // map.css) are read from the page when drawn, since a canvas only takes
+  // plain colors.
+  var CLASS_STROKES = {
+    'nbm-select-casing': 'var(--tblr-dark)', 'nbm-select-dashes': 'var(--tblr-white)',
+    'nbm-bundle': 'var(--tblr-gray-600)', 'nbm-route-gray': 'var(--tblr-gray-500)',
+    'nbm-route-secondary': 'var(--tblr-gray-500)',
+  };
+  var CLASS_FILLS = { 'nbm-junction': 'var(--tblr-bg-surface)' };
+  ['green', 'blue', 'red', 'orange', 'yellow', 'cyan', 'teal', 'purple'].forEach(function (name) {
+    CLASS_STROKES['nbm-route-' + name] = 'var(--tblr-' + name + ')';
+  });
+
+  // The color a class in `className` gives, from `table`, or null.
+  function classColor(className, table) {
+    var names = (className || '').split(' ');
+    for (var i = 0; i < names.length; i++) { if (table[names[i]]) { return table[names[i]]; } }
+    return null;
+  }
+
+  // 'var(--name)' as the page's plain color; anything else as given.
+  function plainColor(value, element) {
+    var match = /^var\((--[\w-]+)\)$/.exec(value || '');
+    if (!match) { return value; }
+    return getComputedStyle(element).getPropertyValue(match[1]).trim() || value;
+  }
+
+  // One canvas holds every pane's lines and shapes, so the mouse reaches
+  // all of them (a canvas on top would catch it for the ones below). Each
+  // is drawn in its pane's order: areas, lines, trunks, junctions.
+  var CardCanvas = L.Canvas.extend({
+    _paneLevel: function (layer) {
+      var pane = this._map.getPane(layer.options.pane);
+      return pane ? Number(pane.style.zIndex || getComputedStyle(pane).zIndex) || 0 : 0;
+    },
+
+    // Leaflet puts a new layer last; move it behind the first layer of a
+    // higher pane.
+    _initPath: function (layer) {
+      L.Canvas.prototype._initPath.call(this, layer);
+      var order = layer._order;
+      var level = this._paneLevel(layer);
+      var before = this._drawFirst;
+      while (before && before !== order && this._paneLevel(before.layer) <= level) { before = before.next; }
+      if (!before || before === order) { return; }
+      // Unlink from the end ...
+      this._drawLast = order.prev;
+      this._drawLast.next = null;
+      // ... and link in front of `before`.
+      order.prev = before.prev;
+      order.next = before;
+      if (before.prev) { before.prev.next = order; } else { this._drawFirst = order; }
+      before.prev = order;
+    },
+
+    // Draws with plain colors, then puts the layer's own options back.
+    _fillStroke: function (ctx, layer) {
+      var options = layer.options;
+      var color = options.color;
+      var fillColor = options.fillColor;
+      var element = this._map.getContainer();
+      options.color = plainColor(classColor(options.className, CLASS_STROKES) || color, element);
+      options.fillColor = plainColor(classColor(options.className, CLASS_FILLS) || fillColor || color, element);
+      L.Canvas.prototype._fillStroke.call(this, ctx, layer);
+      options.color = color;
+      options.fillColor = fillColor;
+    },
+  });
+
   // An overlay image on a turned map: placed by its top-left corner and
   // turned with the map. (Leaflet's own only moves and scales.)
   var TurnedImageOverlay = L.ImageOverlay.extend({
@@ -2748,7 +2822,14 @@
     var embedded = element.classList.contains('nbm-compact');
     if (embedded) { mapOptions.scrollWheelZoom = false; }
     var map = L.map(element, mapOptions);
-    if (embedded) { guardWheel(map, element, step); }
+    if (embedded) {
+      guardWheel(map, element, step);
+      // Lines and shapes of every pane go on one canvas (CardCanvas).
+      // Its own pane, above the overlay images and below the markers.
+      map.createPane('nbmCanvas').style.zIndex = 410;
+      var canvas = new CardCanvas({ pane: 'nbmCanvas' });
+      map._createRenderer = function () { return canvas; };
+    }
     if (rotation) { map.getBoundsZoom = getBoundsZoom; }
     if (map.attributionControl) { map.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>'); }
 
