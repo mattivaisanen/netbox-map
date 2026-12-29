@@ -9,6 +9,8 @@ Changed:
 - When a line's point is dragged near a marker, junction or area, it snaps
   onto that object first, with a ring to show it, instead of lining up
   straight. Hold Alt to place the point freely.
+- A junction that no line runs through yet is drawn twice as large, so it
+  is easier to see and click.
 
 ## 0.2.0 (2026-12-22)
 
