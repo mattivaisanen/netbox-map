@@ -124,12 +124,15 @@
     return L.divIcon({ className: 'nbm-handle nbm-handle-' + kind, iconSize: [14, 14], iconAnchor: [7, 7] });
   }
 
-  function markerPopup(marker, edit) {
+  // `moved`: the marker's name was dragged away from below it, so the
+  // editor offers to put it back (startEditor() handles the link).
+  function markerPopup(marker, edit, moved) {
     var html = '<strong>' + escapeHtml(marker.label) + '</strong>';
     if (marker.type) { html += '<br><span class="text-secondary">' + escapeHtml(marker.type) + '</span>'; }
     var links = [];
     if (marker.url) { links.push('<a href="' + marker.url + '">' + (marker.map_link ? t('Open map') : t('Open')) + '</a>'); }
     if (edit) { links.push('<a href="' + marker.edit_url + '">' + t('Edit') + '</a>'); }
+    if (edit && moved) { links.push('<a href="#" data-nbm-reset-label="m' + marker.id + '">' + t('Reset label position') + '</a>'); }
     if (links.length) { html += '<br>' + links.join(' · '); }
     return html;
   }
@@ -152,7 +155,10 @@
     if (marker.map_link && marker.url && !edit) {
       layer.on('click', function () { window.location.href = marker.url; });
     } else {
-      layer.bindPopup(markerPopup(marker, edit && data.can.change_marker));
+      // Built each time it opens: whether the name was moved can change while editing.
+      layer.bindPopup(function () {
+        return markerPopup(marker, edit && data.can.change_marker, !!(layer.nbmLabelMoved && layer.nbmLabelMoved()));
+      });
     }
     // Lines attached to the marker follow it (NetBox saves the same when the marker is saved).
     layer.on('drag', function () { followAnchor(state, 'm' + marker.id, layer.getLatLng()); });
@@ -335,9 +341,18 @@
     layer.nbmLabelLayer = label;
     layer.nbmLabelMoved = function () { return offset.x || offset.y ? offset : null; };
     peekLabel(layer, label);
+    var text = null;  // the label's text element, new each time it is shown
+    function place(o) { if (text) { text.style.marginLeft = o.x + 'px'; text.style.marginTop = o.y + 'px'; } }
+    // Puts the name back below its pin (the popup's "Reset label position").
+    layer.nbmResetLabel = function () {
+      offset = L.point(0, 0);
+      place(offset);
+      marker.label_offset = null;
+      api('PATCH', state.data.api.markers + marker.id + '/', { label_offset: null }).catch(failed);
+      declutterSoon(state);
+    };
     followLayer(state, layer, label, function (element) {
-      var text = element.firstChild;
-      function place(o) { text.style.marginLeft = o.x + 'px'; text.style.marginTop = o.y + 'px'; }
+      text = element.firstChild;
       place(offset);
       declutterSoon(state);
       if (!movable) { return; }
@@ -377,6 +392,13 @@
       : (layer.getCenter ? layer.getCenter() : layer.getLatLng());
     var label = labelLayer(at, entry.label, 'nbm-area-label', movable);
     entry.labelLayer = label;
+    // Puts the label back in the middle of its shape (the popup's "Reset label position").
+    entry.resetLabel = function () {
+      shape.label_position = null;
+      label.setLatLng(layer.getCenter ? layer.getCenter() : layer.getLatLng());
+      api('PATCH', state.data.api.shapes + shape.id + '/', { label_position: null }).catch(failed);
+      declutterSoon(state);
+    };
     followLayer(state, layer, label, function (element) {
       declutterSoon(state);
       if (!movable) { return; }
@@ -3003,7 +3025,12 @@
           links.push('<a href="' + shape.edit_url + '">' + (shape.kind === 'line' ? t('Label, color, route') : t('Label, color, link')) + '</a>');
         }
         if (data.can.delete_shape) { links.push('<a href="#" data-nbm-delete-shape="' + shape.id + '">' + t('Delete') + '</a>'); }
-        layer.bindPopup(html + links.join(' · '));
+        // Built each time it opens: a label dragged while editing can be put back.
+        layer.bindPopup(function () {
+          var reset = data.can.change_shape && shape.label_position && entry.resetLabel
+            ? ['<a href="#" data-nbm-reset-label="s' + shape.id + '">' + t('Reset label position') + '</a>'] : [];
+          return html + links.concat(reset).join(' · ');
+        });
       } else if (shape.link_url) {
         // A shape linked to another map opens it, like a map marker.
         layer.on('click', function () { window.location.href = shape.link_url; });
@@ -3420,8 +3447,20 @@
     function say(text) { if (hint) { hint.textContent = text || ''; } }
     function reload() { window.location.reload(); }
 
-    // Delete and reshape links in shape popups.
+    // Delete and reshape links in shape popups, and "Reset label position"
+    // in marker and shape popups ('m' or 's' and the id).
     map.on('popupopen', function (event) {
+      var reset = event.popup.getElement().querySelector('[data-nbm-reset-label]');
+      if (reset) {
+        reset.addEventListener('click', function (click) {
+          click.preventDefault();
+          map.closePopup();
+          var key = reset.getAttribute('data-nbm-reset-label');
+          var id = key.slice(1);
+          if (key[0] === 'm' && state.markers[id]) { state.markers[id].nbmResetLabel(); }
+          if (key[0] === 's' && state.shapes[id]) { state.shapes[id].resetLabel(); }
+        });
+      }
       var reshape = event.popup.getElement().querySelector('[data-nbm-reshape]');
       if (reshape) {
         reshape.addEventListener('click', function (click) {

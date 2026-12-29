@@ -145,7 +145,32 @@ class MapOverlayForm(forms.ModelForm):
         widgets = {'image': forms.ClearableFileInput(attrs={'accept': images.ACCEPT})}
 
 
-class MapMarkerForm(HiddenObjectMixin, forms.ModelForm):
+class ResetLabelMixin(forms.Form):
+    """
+    A "Reset label position" switch, shown only when the label was dragged
+    away from its default place on the map. `label_field` names the model
+    field that holds the moved place.
+    """
+    label_field = None
+
+    reset_label = forms.BooleanField(
+        label=_('Reset label position'), required=False,
+        help_text=_('Put the label back in its default position on the map.'),
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if getattr(self.instance, self.label_field, None) is None:
+            del self.fields['reset_label']
+
+    def clean(self):
+        super().clean()
+        if self.cleaned_data.get('reset_label'):
+            setattr(self.instance, self.label_field, None)
+        return self.cleaned_data
+
+
+class MapMarkerForm(ResetLabelMixin, HiddenObjectMixin, forms.ModelForm):
     map = DynamicModelChoiceField(queryset=Map.objects.all(), label=_('Map'))
     object = GenericObjectChoiceField(
         label=_('Object'), content_type_queryset=marker_types(), required=False, selector=True,
@@ -157,9 +182,11 @@ class MapMarkerForm(HiddenObjectMixin, forms.ModelForm):
     fieldsets = (
         FieldSet('map', name=_('Map')),
         FieldSet('object', name=_('Object'), html_id='marker-object'),
-        FieldSet('label', 'description', 'icon', 'color', name=_('Appearance')),
+        FieldSet('label', 'description', 'icon', 'color', 'reset_label', name=_('Appearance')),
         FieldSet('x', 'y', name=_('Position (leave blank to place the marker on the map later)')),
     )
+
+    label_field = 'label_offset'
 
     class Meta:
         model = MapMarker
@@ -197,7 +224,7 @@ class RouteChoiceField(GenericObjectChoiceField):
         self.object_field.widget.choices = self.object_field.choices
 
 
-class MapShapeForm(HiddenObjectMixin, forms.ModelForm):
+class MapShapeForm(ResetLabelMixin, HiddenObjectMixin, forms.ModelForm):
     """
     A shape's label, color and link. Shapes are drawn and reshaped on the map
     itself, so the form has no points; the radius shows for circles only.
@@ -216,9 +243,11 @@ class MapShapeForm(HiddenObjectMixin, forms.ModelForm):
     )
 
     fieldsets = (
-        FieldSet('label', 'description', 'color', 'level', 'curved', 'link', 'radius', name=_('Shape')),
+        FieldSet('label', 'description', 'color', 'level', 'curved', 'link', 'radius', 'reset_label', name=_('Shape')),
         FieldSet('object', name=_('Route'), html_id='shape-object'),
     )
+
+    label_field = 'label_position'
 
     class Meta:
         model = MapShape
