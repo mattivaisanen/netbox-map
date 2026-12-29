@@ -2225,14 +2225,15 @@
   // Straight lines: a point being drawn or dragged snaps so the piece to a
   // neighboring point runs exactly across or up and down the screen, when it
   // is nearly so already (within ALIGN_PIXELS, or ALIGN_SLOPE on long
-  // pieces). Each direction snaps on its own, to the nearest neighbor, so a
+  // pieces, but never more than ALIGN_MAX_PIXELS). Each direction snaps on its own, to the nearest neighbor, so a
   // corner can line up with the point before it one way and the point
   // after it the other way, as in a rectangle. Shift snaps to the nearer
   // direction from the first neighbor whatever the angle; Alt turns
   // snapping off. Returns {latlng, guides}: guides are [from, to] latlng
   // pairs to show what lined up.
-  var ALIGN_PIXELS = 8;
-  var ALIGN_SLOPE = 0.07;   // about 4 degrees
+  var ALIGN_PIXELS = 6;
+  var ALIGN_SLOPE = 0.035;   // about 2 degrees
+  var ALIGN_MAX_PIXELS = 14;
   function alignPoint(map, latlng, neighbors, original) {
     var free = { latlng: latlng, guides: [] };
     if (!neighbors.length || (original && original.altKey)) { return free; }
@@ -2247,7 +2248,7 @@
       var bestX = Infinity;
       var bestY = Infinity;
       points.forEach(function (n, i) {
-        var limit = Math.max(ALIGN_PIXELS, p.distanceTo(n) * ALIGN_SLOPE);
+        var limit = Math.min(ALIGN_MAX_PIXELS, Math.max(ALIGN_PIXELS, p.distanceTo(n) * ALIGN_SLOPE));
         var dx = Math.abs(p.x - n.x);
         var dy = Math.abs(p.y - n.y);
         if (dx < limit && dx < bestX) { bestX = dx; x = i; }
@@ -3733,14 +3734,24 @@
       ends = shape.data.ends;
     }
 
-    // Lines a dragged handle up with its neighbors (alignPoint): moves the
-    // handle there and returns where it is.
+    // Where a dragged handle goes. A line's point goes onto a marker,
+    // junction or outline near it (snapTarget) before anything else, with a
+    // ring to show it; otherwise it lines up with its neighbors
+    // (alignPoint). Alt places it freely. Moves the handle and returns
+    // {latlng, target}: target is what the point attaches to, or null.
     function aligned(h, neighbors, event) {
-      var result = alignPoint(map, h.getLatLng(), neighbors, event && event.originalEvent);
+      var original = event && event.originalEvent;
       guides.clearLayers();
+      var target = ends && !(original && original.altKey) && snapTarget(state, map.latLngToContainerPoint(h.getLatLng()));
+      if (target) {
+        h.setLatLng(target.latlng);
+        L.circleMarker(target.latlng, { radius: 9, color: 'var(--tblr-primary)', weight: 3, fill: false, interactive: false, pane: 'nbmJunctions' }).addTo(guides);
+        return { latlng: target.latlng, target: target };
+      }
+      var result = alignPoint(map, h.getLatLng(), neighbors, original);
       showGuides(guides, result.guides);
       if (result.guides.length) { h.setLatLng(result.latlng); }
-      return result.latlng;
+      return { latlng: result.latlng, target: null };
     }
 
     function build() {
@@ -3753,9 +3764,13 @@
         var neighbors = [];
         if (i > 0 || closed) { neighbors.push(points[(i - 1 + count) % count]); }
         if (i < count - 1 || closed) { neighbors.push(points[(i + 1) % count]); }
+        // What the point snapped to during the last drag step, if anything.
+        var dropTarget = null;
         h.on('drag', function (event) {
           var now = latlngs().slice();
-          now[i] = aligned(h, neighbors, event);
+          var at = aligned(h, neighbors, event);
+          now[i] = at.latlng;
+          dropTarget = at.target;
           curveAll(event);
           apply(now);
         });
@@ -3764,10 +3779,10 @@
           if (ends) {
             // A line's point attaches to what it is dropped on, or comes loose.
             var now = latlngs().slice();
-            var target = snapTarget(state, map.latLngToContainerPoint(h.getLatLng()));
-            if (target) { now[i] = target.latlng; }
-            setAnchor(ends, i, now.length, target ? target.anchor : null);
+            if (dropTarget) { now[i] = dropTarget.latlng; }
+            setAnchor(ends, i, now.length, dropTarget ? dropTarget.anchor : null);
             apply(now);
+            dropTarget = null;
           }
           savePoints();
           build();

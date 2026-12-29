@@ -13,6 +13,14 @@ New:
   marker to see it. An area's label moves up or down inside the area when
   markers are in the way. Labels moved by hand stay where they were put.
 
+Changed:
+
+- Lines and cables snap straight across or up and down less eagerly: only
+  when within about 2 degrees, and never from more than 14 pixels away.
+- When a line's point is dragged near a marker, junction or area, it snaps
+  onto that object first, with a ring to show it, instead of lining up
+  straight. Hold Alt to place the point freely.
+
 ## 0.2.0 (2026-12-22)
 
 New:
