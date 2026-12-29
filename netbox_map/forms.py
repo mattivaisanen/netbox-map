@@ -23,7 +23,16 @@ from wireless.models import WirelessLink
 
 from . import cable_search, images, wireless_search
 from .choices import BaseLayerChoices, ShapeKindChoices
-from .models import MAP_SCOPE_TYPES, ROUTE_TYPES, Map, MapMarker, MapOverlay, MapShape, marker_types
+from .models import (
+    DEFAULT_HIDDEN_PARTS,
+    MAP_SCOPE_TYPES,
+    ROUTE_TYPES,
+    Map,
+    MapMarker,
+    MapOverlay,
+    MapShape,
+    marker_types,
+)
 
 
 def scope_types():
@@ -58,6 +67,24 @@ class HiddenObjectMixin(GenericObjectFormMixin):
 # Maps
 #
 
+# The Show switches on the map page that the map form can preset (map.js CATEGORIES).
+HIDDEN_PART_CHOICES = (
+    ('device', _('Devices')),
+    ('rack', _('Racks')),
+    ('map', _('Map links')),
+    ('other', _('Other objects')),
+    ('label', _('Labels')),
+    ('names', _('Names')),
+    ('cable', _('Cables')),
+    ('wireless', _('Wireless links')),
+    ('area', _('Areas')),
+    ('line', _('Lines')),
+    ('circle', _('Circles')),
+    ('junction', _('Junctions')),
+    ('image', _('Images')),
+)
+
+
 class RotationMixin:
     """Rotation may be left empty (or out of a CSV file): it then means north up."""
 
@@ -77,16 +104,35 @@ class MapForm(RotationMixin, HiddenObjectMixin, NetBoxModelForm):
         hx_target_id='scope',
         help_text=_('The map is shown on the page of this region, site or location.'),
     )
+    hidden_parts = forms.MultipleChoiceField(
+        label=_('Hidden when opened'), required=False, choices=HIDDEN_PART_CHOICES,
+        help_text=_('These are hidden when the map opens, until a person changes the switches under Show on the '
+                    'map page. To hide device roles too, use Save as Default on the map page.'),
+    )
     comments = CommentField()
 
     fieldsets = (
         FieldSet('name', 'parent', 'base_layer', 'rotation', 'description', 'tags', name=_('Map')),
         FieldSet('scope', name=_('Assignment'), html_id='scope'),
+        FieldSet('hidden_parts', name=_('Default View')),
     )
 
     class Meta:
         model = Map
         fields = ('name', 'parent', 'base_layer', 'rotation', 'description', 'comments', 'tags')
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.initial.setdefault('hidden_parts', [
+            key for key in (self.instance.default_hidden or []) if key in DEFAULT_HIDDEN_PARTS
+        ])
+
+    def clean(self):
+        super().clean()
+        # Device roles are not in this form: keep the ones saved on the map page.
+        roles = [key for key in (self.instance.default_hidden or []) if key.startswith('role:')]
+        self.instance.default_hidden = list(self.cleaned_data.get('hidden_parts') or []) + roles
+        return self.cleaned_data
 
 
 class MapImportForm(RotationMixin, ScopedImportForm, NetBoxModelImportForm):

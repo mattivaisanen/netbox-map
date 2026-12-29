@@ -38,6 +38,8 @@
 .nbm-label.nbm-label-left { top: 0; left: auto; right: calc(var(--nbm-scale, 1) * 15px + 4px); transform: translateY(-50%); }
 .nbm-label.nbm-label-hidden { visibility: hidden; }
 .nbm-label.nbm-label-hidden.nbm-label-peek { visibility: visible; }
+/* Names switched off in the sidebar (map.js applyView): shown only while the mouse is on the pin. */
+.nbm-names-off .nbm-label:not(.nbm-label-peek) { visibility: hidden; }
 .nbm-menu { position: absolute; z-index: 1000; width: 20rem; max-height: 22rem; overflow-y: auto; }
 .nbm-menu .list-group-item:disabled { opacity: .55; }
 /* Cable suggestions (map.js suggestCables): wider and taller than a menu. */
