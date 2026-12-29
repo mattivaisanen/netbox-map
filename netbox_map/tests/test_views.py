@@ -37,6 +37,10 @@ class PageTests(TestCase):
                 response = self.client.get(reverse(f'plugins:netbox_map:{name}', args=args))
                 self.assertEqual(response.status_code, 200)
         self.assertContains(self.client.get(map_.get_absolute_url()), 'Entrance')
+        # The lists of a map's parts are on its Objects tab, not under the map.
+        objects = reverse('plugins:netbox_map:map_objects', args=[map_.pk])
+        self.assertNotIn('panels', self.client.get(map_.get_absolute_url()).context)
+        self.assertContains(self.client.get(objects), 'Entrance')
 
     def test_maps_have_their_own_address_and_the_old_one_works(self):
         map_ = make_map()
@@ -287,13 +291,14 @@ class HiddenObjectTests(TestCase):
         self.assertEqual((answer['object_id'], answer['object']), (self.device.pk, None))
         markers = reverse('plugins:netbox_map:mapmarker_list')
         edit = reverse('plugins:netbox_map:mapmarker_edit', args=[self.marker.pk])
-        for url in (self.api, markers, f'{markers}?export=table', self.map.get_absolute_url(), edit):
+        objects = reverse('plugins:netbox_map:map_objects', args=[self.map.pk])
+        for url in (self.api, markers, f'{markers}?export=table', self.map.get_absolute_url(), objects, edit):
             with self.subTest(url=url):
                 self.assertNotContains(self.client.get(url), 'hidden-device')
         # Someone who may view the device sees its name in the same places.
         grant(self.user, ['view'], Device)
         self.client.force_login(type(self.user).objects.get(pk=self.user.pk))
-        for url in (self.api, markers, self.map.get_absolute_url(), edit):
+        for url in (self.api, markers, self.map.get_absolute_url(), objects, edit):
             with self.subTest(url=url):
                 self.assertContains(self.client.get(url), 'hidden-device')
 
