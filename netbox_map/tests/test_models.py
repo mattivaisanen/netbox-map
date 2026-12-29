@@ -228,6 +228,21 @@ class ShapeTests(TestCase):
         self.assertNotIn('link', MapShapeForm(instance=line).fields)
         self.assertIn('link', MapShapeForm(instance=area).fields)
 
+    def test_form_resets_moved_label(self):
+        map_ = make_map()
+        area = MapShape.objects.create(
+            map=map_, kind=ShapeKindChoices.AREA, points=[[0, 0], [1, 0], [1, 1]], label='Yard', color='aa1409',
+        )
+        # Not moved: no switch.
+        self.assertNotIn('reset_label', MapShapeForm(instance=area).fields)
+        area.label_position = [0.2, 0.8]
+        area.save()
+        form = MapShapeForm(instance=area, data={'label': 'Yard', 'color': 'aa1409', 'level': 0, 'reset_label': 'on'})
+        self.assertTrue(form.is_valid(), form.errors)
+        form.save()
+        area.refresh_from_db()
+        self.assertIsNone(area.label_position)
+
 
 @override_settings(MEDIA_ROOT='/tmp/netbox-map-tests')
 class OverlayTests(TestCase):

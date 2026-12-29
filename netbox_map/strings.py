@@ -34,6 +34,7 @@ TEXTS = (
     gettext_noop('Move or resize'),
     gettext_noop('Move'),
     gettext_noop('Edit points'),
+    gettext_noop('Reset label position'),
     gettext_noop('Label, color, route'),
     gettext_noop('Label, color, link'),
     gettext_noop('Delete'),
