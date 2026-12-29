@@ -8,8 +8,10 @@ A map's page shows the map itself, at its start view or zoomed to fit
 everything on it. Drag to move around and scroll or use **+**/**−** to zoom.
 The button under them goes back to the start view.
 
-- Markers are colored by their object's status (the same colors as NetBox's
-  status badges), unless the marker has a color of its own. Each shows its
+- Device markers are colored by their device role, and other markers by
+  their object's status (the same colors as NetBox's status badges). A
+  marker with a color of its own keeps it. A device's status is shown in
+  the card that appears when the mouse rests on it. Each shows its
   name below it. Racks are square, links to other maps are diamonds, and
   everything else is round.
 - Rest the mouse on a marker, or on a cable route, to see a card with the
