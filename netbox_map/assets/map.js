@@ -192,11 +192,19 @@
       clearTimeout(timer);
       timer = setTimeout(function () { pending = null; showCard(state, layer, what, anchor); }, HOVER_DELAY);
     }
-    layer.on('mouseover', function (event) { cancelHide(state); start(event); });
+    // In the editor a click starts work on the object (moving, reshaping), so
+    // the card stays away until the mouse leaves it.
+    var quiet = false;
+    layer.on('mouseover', function (event) { cancelHide(state); if (!quiet) { start(event); } });
     // Along a line, the part under the mouse (and so the card) can change.
-    if (!layer.getLatLng) { layer.on('mousemove', start); }
-    layer.on('mouseout', function () { clearTimeout(timer); pending = null; hideSoon(state); });
-    layer.on('click dragstart', function () { clearTimeout(timer); pending = null; hideCard(state); });
+    if (!layer.getLatLng) { layer.on('mousemove', function (event) { if (!quiet) { start(event); } }); }
+    layer.on('mouseout', function () { quiet = false; clearTimeout(timer); pending = null; hideSoon(state); });
+    layer.on('click dragstart', function () {
+      if (state.edit) { quiet = true; }
+      clearTimeout(timer);
+      pending = null;
+      hideCard(state);
+    });
   }
 
   function cardUrl(state, kind, id) {
@@ -216,6 +224,9 @@
 
   function showCard(state, layer, what, anchor) {
     if (!state.card) {
+      // In the editor a click on the map itself (adding a point, placing a
+      // marker) closes the card too.
+      if (state.edit) { state.map.on('click', function () { hideCard(state); }); }
       state.card = L.DomUtil.create('div', 'nbm-hover', state.map.getContainer());
       L.DomEvent.disableClickPropagation(state.card);
       L.DomEvent.disableScrollPropagation(state.card);
@@ -2923,8 +2934,35 @@
     // The element may have been sized after the map started (cards, tabs).
     setTimeout(function () { map.invalidateSize(); }, 0);
 
-    if (edit) { startEditor(state, options.toolbar); }
+    if (edit) {
+      startEditor(state, options.toolbar);
+    } else if (options.sidebar && Object.keys(data.can).some(function (name) { return data.can[name]; })) {
+      // On the map's own page, right-click offers the editor to those who may
+      // edit, the same as the Edit Map button (map.html). The editor has its
+      // own right-click menu, for adding markers.
+      editMenu(state);
+    }
     return map;
+  }
+
+  // The right-click menu outside the editor: one item, Edit Map.
+  function editMenu(state) {
+    var map = state.map;
+    var menu = null;
+    function close() {
+      if (menu) { menu.remove(); menu = null; }
+    }
+    map.on('contextmenu', function (event) {
+      close();
+      hideCard(state);
+      menu = mapMenu(map, event.containerPoint);
+      var item = L.DomUtil.create('a', 'btn btn-sm btn-ghost-secondary w-100 text-start', menu);
+      // ?edit=start keeps a copy of the map for Discard first (views.py).
+      item.href = state.data.url + '?edit=start';
+      item.innerHTML = '<i class="mdi mdi-pencil"></i> ' + escapeHtml(t('Edit Map'));
+    });
+    map.on('click movestart', close);
+    document.addEventListener('keydown', function (event) { if (event.key === 'Escape') { close(); } });
   }
 
   //

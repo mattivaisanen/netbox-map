@@ -13,6 +13,7 @@ TEXTS = (
     gettext_noop('Open map'),
     gettext_noop('Open'),
     gettext_noop('Edit'),
+    gettext_noop('Edit Map'),
     gettext_noop('Drag to move the label'),
     gettext_noop('{name}: drag to move'),
     gettext_noop('Return to the start view'),

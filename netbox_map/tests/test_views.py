@@ -476,6 +476,11 @@ class MapViewTests(TestCase):
         self.assertContains(response, 'text-bg-green')
         self.assertContains(response, 'Box')
         self.assertNotContains(response, 'nbm-elevation')
+        # Rack and position only for a device that is in a rack.
+        self.assertNotContains(response, 'Position')
+        device.rack = rack
+        device.save()
+        self.assertContains(card(device_marker), 'Position')
         # Racks show their elevation and are drawn square.
         self.assertContains(card(rack_marker), 'nbm-elevation')
         data = self.client.get(reverse('plugins:netbox_map:marker_data', args=[rack_marker.pk])).json()
