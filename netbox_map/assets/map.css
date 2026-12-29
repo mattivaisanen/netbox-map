@@ -3,6 +3,9 @@
 .nbm-map.nbm-compact { height: 360px; min-height: 0; }
 .nbm-map.leaflet-container { background: var(--tblr-bg-surface-secondary); font: inherit; }
 .nbm-marker { background: none; border: none; }
+/* Crowded pins are drawn smaller (map.js applyScale sets --nbm-scale), pin and health dot together. */
+.nbm-scale { display: block; position: relative; width: 30px; height: 30px; transform-origin: 0 0;
+  transform: scale(var(--nbm-scale, 1)); }
 .nbm-pin { display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%;
   border: 2px solid var(--tblr-white); box-shadow: 0 1px 4px color-mix(in srgb, var(--tblr-black) 45%, transparent); font-size: 16px; line-height: 1; }
 /* Racks are squares; links to other maps are diamonds. */
@@ -26,9 +29,15 @@
 /* Names on the map (labelLayer in map.js): a zero-size anchor at the point,
    the text centered on it by CSS. A marker's name sits below its pin. */
 .nbm-label-anchor { width: 0; height: 0; }
-.nbm-label { position: absolute; left: 0; top: 19px; transform: translateX(-50%); white-space: nowrap;
+.nbm-label { position: absolute; left: 0; top: calc(var(--nbm-scale, 1) * 15px + 4px); transform: translateX(-50%); white-space: nowrap;
   background: color-mix(in srgb, var(--tblr-bg-surface) 85%, transparent); border-radius: 3px;
   padding: 0 4px; font-size: 11px; font-weight: 600; line-height: 1.4; color: var(--tblr-body-color); }
+/* Where map.js declutter puts a marker's name when below is taken; hidden when no place is free, until the mouse is on the pin. */
+.nbm-label.nbm-label-above { top: auto; bottom: calc(var(--nbm-scale, 1) * 15px + 4px); }
+.nbm-label.nbm-label-right { top: 0; left: calc(var(--nbm-scale, 1) * 15px + 4px); transform: translateY(-50%); }
+.nbm-label.nbm-label-left { top: 0; left: auto; right: calc(var(--nbm-scale, 1) * 15px + 4px); transform: translateY(-50%); }
+.nbm-label.nbm-label-hidden { visibility: hidden; }
+.nbm-label.nbm-label-hidden.nbm-label-peek { visibility: visible; }
 .nbm-menu { position: absolute; z-index: 1000; width: 20rem; max-height: 22rem; overflow-y: auto; }
 .nbm-menu .list-group-item:disabled { opacity: .55; }
 /* Cable suggestions (map.js suggestCables): wider and taller than a menu. */

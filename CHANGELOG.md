@@ -4,9 +4,27 @@
 
 New:
 
+- Markers close together on the screen are drawn smaller, down to half
+  their size, so they don't cover each other. They grow back when you
+  zoom in.
+- Names on the map no longer cover each other or the markers. A marker's
+  name moves above, to the right or to the left of it when the place below
+  is taken, and is hidden when there is no room; rest the mouse on the
+  marker to see it. An area's label moves up or down inside the area when
+  markers are in the way. Labels moved by hand stay where they were put.
 - The side panel of a map has a switch per device role under **Devices**,
   to show only the devices of some roles. The choice is remembered in the
   browser.
+
+Changed:
+
+- Lines and cables snap straight across or up and down less eagerly: only
+  when within about 2 degrees, and never from more than 14 pixels away.
+- When a line's point is dragged near a marker, junction or area, it snaps
+  onto that object first, with a ring to show it, instead of lining up
+  straight. Hold Alt to place the point freely.
+- A junction that no line runs through yet is drawn twice as large, so it
+  is easier to see and click.
 
 ## 0.2.0 (2026-12-22)
 
