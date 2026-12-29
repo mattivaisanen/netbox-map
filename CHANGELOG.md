@@ -17,9 +17,17 @@ New:
   browser.
 - Right-click on a map outside the editor offers **Edit Map** to users who
   may edit the map.
+- When a device without a location is added to a map, the editor offers
+  to set its location to the narrowest one the map knows for that spot:
+  the location of a map that an area there opens, or else the map's own
+  location. Only users who may change the device see the offer.
 
 Changed:
 
+- **Add device** and **Add rack** first list what is in the map's region,
+  site or location, then devices and racks at that site without a
+  location. Typing searches all devices or racks, with those in the map's
+  place first. A submap without a place of its own uses its parent map's.
 - The hover card of a device that is not in a rack leaves out the rack and
   position.
 - In the editor, a click or right-click on a marker, a line or the map
