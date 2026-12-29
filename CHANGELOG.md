@@ -4,6 +4,9 @@
 
 New:
 
+- A label moved by hand can be put back in its default position: select
+  **Reset label position** in the marker's or shape's popup while editing
+  the map, or in its edit form. The option shows only for moved labels.
 - Markers close together on the screen are drawn smaller, down to half
   their size, so they don't cover each other. They grow back when you
   zoom in.
