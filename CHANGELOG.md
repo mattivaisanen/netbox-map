@@ -15,6 +15,15 @@ New:
 - The side panel of a map has a switch per device role under **Devices**,
   to show only the devices of some roles. The choice is remembered in the
   browser.
+- Right-click on a map outside the editor offers **Edit Map** to users who
+  may edit the map.
+
+Changed:
+
+- The hover card of a device that is not in a rack leaves out the rack and
+  position.
+- In the editor, a click on a marker, a line or the map closes the hover
+  card. It comes back when the mouse leaves the object and returns.
 - Device markers show an icon for their device role, such as a camera,
   printer, switch, server or firewall. The icon is found from words in the
   role's name; the new setting `role_icons` sets it for other roles.

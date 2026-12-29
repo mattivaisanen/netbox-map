@@ -99,6 +99,14 @@ def field_row(obj, path):
     return row
 
 
+# Device fields that only mean something when the device is in a rack.
+RACK_FIELDS = ('rack', 'position', 'face')
+
+
+def _rack_field(path):
+    return path.split('.')[0] in RACK_FIELDS
+
+
 def _describe(item):
     # A cable end reads better with its device: "sw-1 Gi0/1".
     device = getattr(item, 'device', None)
@@ -114,6 +122,9 @@ def card_context(obj, object_type, user, description=''):
     type_label = f'{object_type.app_label}.{object_type.model}'
     rows = []
     for path in hover_fields(type_label):
+        if type_label == 'dcim.device' and obj.rack_id is None and _rack_field(path):
+            # A device that isn't in a rack has no rack, position or face to show.
+            continue
         row = field_row(obj, path)
         if row is not None and not (path == 'description' and row['text'] == description):
             rows.append(row)
