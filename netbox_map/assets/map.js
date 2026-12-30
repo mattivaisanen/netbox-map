@@ -3493,8 +3493,8 @@
     if (named) { addSwitch(show, 'names', '<i class="mdi mdi-format-text"></i> ' + t('Names')); }
     if (!present.length && !named) { show.remove(); }
 
-    // Back to the map's default, and, for those who may change the map,
-    // saving the switches as the default for everyone.
+    // Back to the map's default, and, in the editor for those who may
+    // change the map, saving the switches as the default for everyone.
     var actions = L.DomUtil.create('div', 'btn-list mt-2', show);
     var resetButton = L.DomUtil.create('button', 'btn btn-sm btn-outline-secondary', actions);
     resetButton.type = 'button';
@@ -3506,7 +3506,7 @@
       apply();
     });
     var saveButton = null;
-    if (state.data.can.change_map) {
+    if (state.edit && state.data.can.change_map) {
       saveButton = L.DomUtil.create('button', 'btn btn-sm btn-outline-primary', actions);
       saveButton.type = 'button';
       saveButton.textContent = t('Save as Default');
