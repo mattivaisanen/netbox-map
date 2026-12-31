@@ -4,6 +4,9 @@
 
 New:
 
+- Markers and images can be deleted while editing a map: select **Delete**
+  in a marker's popup, or the trash can next to an image's name. The
+  NetBox object of a marker stays. **Discard** puts them back.
 - Each map can have a default view: which switches under **Show** are off
   when the map opens, for example to show only devices and areas. Set it
   with **Save as Default** in the side panel while editing the map, or

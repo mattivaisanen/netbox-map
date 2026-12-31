@@ -126,12 +126,16 @@
 
   // `moved`: the marker's name was dragged away from below it, so the
   // editor offers to put it back (startEditor() handles the link).
-  function markerPopup(marker, edit, moved) {
+  // `edit` and `remove`: the editor is open and the user may change or
+  // delete markers. `moved`: the marker's name was dragged away.
+  function markerPopup(marker, edit, remove, moved) {
     var html = '<strong>' + escapeHtml(marker.label) + '</strong>';
     if (marker.type) { html += '<br><span class="text-secondary">' + escapeHtml(marker.type) + '</span>'; }
     var links = [];
     if (marker.url) { links.push('<a href="' + marker.url + '">' + (marker.map_link ? t('Open map') : t('Open')) + '</a>'); }
     if (edit) { links.push('<a href="' + marker.edit_url + '">' + t('Edit') + '</a>'); }
+    // Takes the marker off this map only; the NetBox object stays.
+    if (remove) { links.push('<a href="#" data-nbm-delete-marker="' + marker.id + '">' + t('Delete') + '</a>'); }
     if (edit && moved) { links.push('<a href="#" data-nbm-reset-label="m' + marker.id + '">' + t('Reset label position') + '</a>'); }
     if (links.length) { html += '<br>' + links.join(' · '); }
     return html;
@@ -157,7 +161,8 @@
     } else {
       // Built each time it opens: whether the name was moved can change while editing.
       layer.bindPopup(function () {
-        return markerPopup(marker, edit && data.can.change_marker, !!(layer.nbmLabelMoved && layer.nbmLabelMoved()));
+        return markerPopup(marker, edit && data.can.change_marker, edit && data.can.delete_marker,
+          !!(layer.nbmLabelMoved && layer.nbmLabelMoved()));
       });
     }
     // Lines attached to the marker follow it (NetBox saves the same when the marker is saved).
@@ -3668,9 +3673,20 @@
     function say(text) { if (hint) { hint.textContent = text || ''; } }
     function reload() { window.location.reload(); }
 
-    // Delete and reshape links in shape popups, and "Reset label position"
-    // in marker and shape popups ('m' or 's' and the id).
+    // Delete and reshape links in shape popups, Delete in marker popups,
+    // and "Reset label position" in marker and shape popups ('m' or 's'
+    // and the id).
     map.on('popupopen', function (event) {
+      var removeMarker = event.popup.getElement().querySelector('[data-nbm-delete-marker]');
+      if (removeMarker) {
+        removeMarker.addEventListener('click', function (click) {
+          click.preventDefault();
+          map.closePopup();
+          askFirst(t('Delete this marker? The object itself stays in NetBox.'), t('Delete Marker'), function () {
+            api('DELETE', data.api.markers + removeMarker.getAttribute('data-nbm-delete-marker') + '/').then(reload, failed);
+          });
+        });
+      }
       var reset = event.popup.getElement().querySelector('[data-nbm-reset-label]');
       if (reset) {
         reset.addEventListener('click', function (click) {
@@ -3785,6 +3801,15 @@
         api('PATCH', data.api.map, { rotation: degrees }).then(reload, failed);
       });
     }
+
+    // Delete buttons, one per overlay. The image file goes with it (signals.py).
+    toolbar.querySelectorAll('[data-nbm-delete-overlay]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        askFirst(t('Delete this image?'), t('Delete Image'), function () {
+          api('DELETE', data.api.overlays + button.getAttribute('data-nbm-delete-overlay') + '/').then(reload, failed);
+        });
+      });
+    });
 
     // Opacity sliders, one per overlay.
     toolbar.querySelectorAll('[data-nbm-opacity]').forEach(function (slider) {

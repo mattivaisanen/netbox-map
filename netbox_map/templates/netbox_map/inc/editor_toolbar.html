@@ -66,15 +66,23 @@
     <span class="text-secondary small" data-nbm-hint>{% trans "Right-click the map to add a device, rack, map link or label. Drag a marker to move it. Drag the corners of an image to change its size, or drag its center to move it." %}</span>
   </div>
 
-  {% if map_data.can.change_overlay and map_data.overlays %}
+  {% if map_data.overlays and map_data.can.change_overlay or map_data.overlays and map_data.can.delete_overlay %}
     <div class="nbm-toolbar mt-2">
       {% for overlay in map_data.overlays %}
         <span class="badge text-bg-light border">
           {{ overlay.name }}
-          <input type="range" class="form-range d-inline-block align-middle ms-1" min="0" max="100" value="{{ overlay.opacity }}"
-                 data-nbm-opacity="{{ overlay.id }}" title="{% trans 'Opacity' %}" aria-label="{% trans 'Opacity' %}">
-          {% if not overlay.bounds and not map_data.image_only %}
-            <button type="button" class="btn btn-sm btn-primary ms-1" data-nbm-place-overlay="{{ overlay.id }}">{% trans "Place in Current View" %}</button>
+          {% if map_data.can.change_overlay %}
+            <input type="range" class="form-range d-inline-block align-middle ms-1" min="0" max="100" value="{{ overlay.opacity }}"
+                   data-nbm-opacity="{{ overlay.id }}" title="{% trans 'Opacity' %}" aria-label="{% trans 'Opacity' %}">
+            {% if not overlay.bounds and not map_data.image_only %}
+              <button type="button" class="btn btn-sm btn-primary ms-1" data-nbm-place-overlay="{{ overlay.id }}">{% trans "Place in Current View" %}</button>
+            {% endif %}
+          {% endif %}
+          {% if map_data.can.delete_overlay %}
+            <button type="button" class="btn btn-sm btn-danger btn-icon ms-1" data-nbm-delete-overlay="{{ overlay.id }}"
+                    title="{% trans 'Delete Image' %}" aria-label="{% trans 'Delete Image' %}">
+              <i class="mdi mdi-trash-can-outline" aria-hidden="true"></i>
+            </button>
           {% endif %}
         </span>
       {% endfor %}
