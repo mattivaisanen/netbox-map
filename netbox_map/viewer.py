@@ -360,6 +360,7 @@ def map_data(map_, request, highlight=None):
             name: user.has_perm(f'netbox_map.{action}_{model}')
             for name, action, model in (
                 ('add_marker', 'add', 'mapmarker'), ('change_marker', 'change', 'mapmarker'),
+                ('delete_marker', 'delete', 'mapmarker'), ('delete_overlay', 'delete', 'mapoverlay'),
                 ('add_shape', 'add', 'mapshape'), ('change_shape', 'change', 'mapshape'),
                 ('delete_shape', 'delete', 'mapshape'), ('add_overlay', 'add', 'mapoverlay'),
                 ('change_overlay', 'change', 'mapoverlay'), ('change_map', 'change', 'map'),
